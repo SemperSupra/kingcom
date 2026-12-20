@@ -1,0 +1,39 @@
+name: ReactOS release boot comparison
+on:
+  push:
+    paths:
+      - '.github/workflows/reactos-release-boot.yml'
+      - 'reactos-boot/run.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['0.4.15', '0.4.16']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install boot tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 xorriso unzip tesseract-ocr
+      - name: Compare legacy hardware boot
+        env:
+          ROS_VERSION: ${{ matrix.version }}
+        run: |
+          set -eu
+          case "$ROS_VERSION" in
+            0.4.15) file=ReactOS-0.4.15-x86-live.zip; hash=78abf2be49936238814adbbe144598451c89008c5b8e0686f1c2fa84c9ca3cf2 ;;
+            0.4.16) file=ReactOS-0.4.16-i386.zip; hash=e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a ;;
+          esac
+          curl -fsSL --retry 3 "https://downloads.sourceforge.net/project/reactos/ReactOS/$ROS_VERSION/$file" -o "$RUNNER_TEMP/ros.zip"
+          echo "$hash  $RUNNER_TEMP/ros.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ros" "$RUNNER_TEMP/boot"
+          unzip -q "$RUNNER_TEMP/ros.zip" -d "$RUNNER_TEMP/ros"
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          test -n "$iso"
+          python3 reactos-boot/run.py "$iso" "$RUNNER_TEMP/boot" --legacy-hardware --enter-menu --seconds 150

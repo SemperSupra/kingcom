@@ -81,6 +81,8 @@ def main():
     p.add_argument("iso", type=Path)
     p.add_argument("work", type=Path)
     p.add_argument("--seconds", type=int, default=420)
+    p.add_argument("--legacy-hardware", action="store_true")
+    p.add_argument("--enter-menu", action="store_true")
     a = p.parse_args()
     debug, result, bios = (a.work / n for n in ("debug.log", "result.log", "bios.log"))
     monitor_path = a.work / "monitor.sock"
@@ -91,6 +93,13 @@ def main():
            "-device", "isa-debugcon,iobase=0x402,chardev=bios",
            "-serial", "file:" + str(debug), "-serial", "file:" + str(result),
            "-cdrom", str(a.iso), "-boot", "d", "-no-reboot"]
+    if a.legacy_hardware:
+        disk = a.work / "blank-disk.raw"
+        with disk.open("wb") as f:
+            f.truncate(1024 * 1024 * 1024)
+        cmd[1:1] = ["-machine", "pc", "-cpu", "pentium3", "-drive",
+                     "file=" + str(disk) + ",format=raw,if=ide,index=0"]
+        cmd[cmd.index("std")] = "cirrus"
     catalog = boot_catalog(a.iso)
     def bios_observation():
         data = bounded(bios)
@@ -105,6 +114,7 @@ def main():
         try:
             start = time.monotonic()
             todo = [5, 30, 90, 180, 300]
+            selected = False
             while time.monotonic() - start < a.seconds and proc.poll() is None:
                 if result.exists():
                     for line in bounded(result, 65536).splitlines():
@@ -124,6 +134,9 @@ def main():
                     except (OSError, RuntimeError, subprocess.TimeoutExpired):
                         observation = {"capture": "failed"}
                     observations.append({"seconds": label, **observation})
+                    if a.enter_menu and not selected and "operating" in observation.get("markers", []):
+                        monitor(monitor_path, "sendkey ret")
+                        selected = True
                 time.sleep(2)
             print(json.dumps({"status": "unobserved", "guestExit": proc.poll(),
                               "boot": classify(bounded(debug)), "bios": bios_observation(),
