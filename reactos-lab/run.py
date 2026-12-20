@@ -16,11 +16,22 @@ monitor, serial = work / "monitor.sock", work / "serial.log"
 
 
 def command(text):
+    def prompt(sock):
+        result = b""
+        while b"(qemu)" not in result:
+            part = sock.recv(4096)
+            if not part:
+                raise RuntimeError("monitor disconnected")
+            result += part
+            if len(result) > 65536:
+                raise RuntimeError("monitor response too large")
+        return result
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(5)
         sock.connect(str(monitor))
+        prompt(sock)
         sock.sendall((text + "\n").encode())
-        time.sleep(0.1)
+        return prompt(sock)
 
 
 def key(value):
@@ -58,14 +69,14 @@ def capture(label):
         screens.mkdir(exist_ok=True)
         (screens / ("screen-" + str(label) + ".png")).write_bytes(png(image))
         print("Captured public guest screen", label, flush=True)
-        if os.environ.get("REACTOS_SCREEN_PREVIEW") == "1" and label in (90, 180, 300):
+        if os.environ.get("REACTOS_SCREEN_PREVIEW") == "1" and label in (30, 90, 180, 240):
             preview = png(image, 480)
             if len(preview) <= 32768:
                 print("GUEST_PREVIEW_" + str(label) + "=" + base64.b64encode(preview).decode(), flush=True)
 
 
 cmd = ["qemu-system-i386", "-accel", "tcg", "-m", "768", "-smp", "1",
-       "-nic", "none", "-display", "none", "-monitor", f"unix:{monitor},server,nowait",
+       "-nic", "none", "-vga", "std", "-vnc", f"unix:{work / 'vnc.sock'}", "-monitor", f"unix:{monitor},server,nowait",
        "-serial", f"file:{serial}", "-drive", f"file={disk},format=raw,if=ide,index=0",
        "-cdrom", str(iso), "-boot", "d", "-no-reboot"]
 with (work / "qemu.log").open("wb") as log:
@@ -73,7 +84,7 @@ with (work / "qemu.log").open("wb") as log:
     try:
         start = time.monotonic()
         done = set()
-        while time.monotonic()-start < 390:
+        while time.monotonic()-start < 260:
             if proc.poll() is not None:
                 break
             elapsed = time.monotonic()-start
@@ -94,18 +105,23 @@ with (work / "qemu.log").open("wb") as log:
                     if elapsed >= t and t not in done:
                         key("ret")
                         done.add(t)
-                for t in (90, 180, 300, 375):
+                for t in (5, 30, 90, 180, 240):
                     if elapsed >= t and t not in done:
                         capture(t)
                         done.add(t)
-                if elapsed >= 220 and 220 not in done:
+                if elapsed >= 60 and 60 not in done:
+                    reply = command("info status")
+                    state = re.search(rb"VM status: ([a-z -]+)", reply)
+                    print("Guest VM state", state.group(1).decode() if state else "unknown", flush=True)
+                    done.add(60)
+                if elapsed >= 110 and 110 not in done:
                     key("meta_l-r")
                     time.sleep(3)
                     for ch in r"c:\probe.exe --serial":
                         key({" ": "spc", ":": "shift-semicolon", "\\": "backslash",
                              ".": "dot", "-": "minus"}.get(ch, ch))
                     key("ret")
-                    done.add(220)
+                    done.add(110)
             time.sleep(1)
         raise SystemExit("ReactOS census unobserved")
     finally:
