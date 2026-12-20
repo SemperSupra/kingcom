@@ -125,6 +125,7 @@ def main():
             advances = 0
             launch_stage = 0
             last_action = 0
+            boot_keys = [1, 2, 3, 4] if a.probe_disk else []
             while time.monotonic() - start < a.seconds and proc.poll() is None:
                 if result.exists():
                     for line in bounded(result, 65536).splitlines():
@@ -137,6 +138,9 @@ def main():
                                               "screens": observations}))
                             return 0
                 elapsed = time.monotonic() - start
+                if boot_keys and elapsed >= boot_keys[0] and monitor_path.exists():
+                    boot_keys.pop(0)
+                    monitor(monitor_path, "sendkey spc")
                 if todo and elapsed >= todo[0] and monitor_path.exists():
                     label = todo.pop(0)
                     try:
@@ -167,7 +171,7 @@ def main():
                             monitor(monitor_path, "sendkey ret")
                             launch_stage = 2
                             last_action = elapsed
-                time.sleep(2)
+                time.sleep(0.5 if boot_keys else 2)
             qlog = bounded(a.work / "qemu.log", 16384).lower()
             errors = [name for needle, name in ((b"could not open", "open-failed"),
                 (b"invalid", "invalid-option"), (b"not supported", "unsupported"),
