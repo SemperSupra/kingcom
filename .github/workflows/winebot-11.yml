@@ -1,0 +1,49 @@
+name: WineBot Wine 11 baseline
+on:
+  push:
+    paths:
+      - 'winebot-11/**'
+      - '.github/workflows/winebot-11.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  winebot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Resolve public WineBot image
+        id: image
+        run: |
+          set -eu
+          docker pull ghcr.io/sempersupra/winebot:latest-rel
+          digest=$(docker image inspect ghcr.io/sempersupra/winebot:latest-rel --format '{{index .RepoDigests 0}}')
+          test -n "$digest"
+          echo "base=$digest" >> "$GITHUB_OUTPUT"
+          echo "Resolved WineBot image: $digest"
+      - name: Install synthetic probe compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      - name: Build WineBot with Wine 11
+        run: |
+          docker build --build-arg "WINEBOT_BASE=${{ steps.image.outputs.base }}" -t kingcom-winebot:11 winebot-11
+      - name: Run isolated WineBot
+        run: |
+          set -eu
+          x86_64-w64-mingw32-gcc -O2 typelib-kinds/kinds.c -o "$RUNNER_TEMP/kinds.exe" -loleaut32 -lole32 -luuid
+          docker run -d --name kingcom-winebot --network none \
+            -e MODE=headless -e WINEPREFIX=/tmp/kingcom-prefix \
+            -e WINEBOT_RECORD=0 -e WINEBOT_INPUT_TRACE=0 \
+            -e WINEBOT_INPUT_TRACE_WINDOWS=0 kingcom-winebot:11
+          trap 'docker rm -f kingcom-winebot >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 90); do
+            if docker exec kingcom-winebot curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec kingcom-winebot curl -fsS http://127.0.0.1:8000/health >/dev/null
+          docker exec kingcom-winebot wine --version | grep -E '^wine-11\.0($|[^0-9])'
+          docker cp "$RUNNER_TEMP/kinds.exe" kingcom-winebot:/tmp/kinds.exe
+          timeout 120 docker exec -e DISPLAY=:99 -e WINEDEBUG=-all \
+            -e WINEPREFIX=/tmp/kingcom-prefix kingcom-winebot wine /tmp/kinds.exe

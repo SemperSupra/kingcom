@@ -1,0 +1,35 @@
+name: Windows native reference and WinBot prerequisites
+on:
+  push:
+    paths:
+      - '.github/workflows/winbot-reference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x64
+          - runner: windows-11-vs2026-arm
+            target: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Record WinBot host prerequisites
+        shell: pwsh
+        run: |
+          $hyperV = [bool](Get-Command Get-VM -ErrorAction SilentlyContinue)
+          $hostReady = $false
+          if ($hyperV) {
+            try { $null = Get-VMHost -ErrorAction Stop; $hostReady = $true } catch {}
+          }
+          @{ surface='native-host'; architecture=$env:PROCESSOR_ARCHITECTURE;
+             hyperVCmdlet=$hyperV; hyperVHostAccessible=$hostReady;
+             winbotGuest='not-run' } | ConvertTo-Json -Compress
+      - name: Observe fixed native reference
+        shell: pwsh
+        run: ./typelib-kinds/build.ps1 -Target ${{ matrix.target }}
