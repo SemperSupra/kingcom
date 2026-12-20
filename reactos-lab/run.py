@@ -1,5 +1,7 @@
 """Bounded disposable ReactOS guest experiment with public-only screen diagnostics."""
 import json
+import base64
+import os
 import re
 import socket
 import struct
@@ -26,7 +28,7 @@ def key(value):
     time.sleep(0.25)
 
 
-def png(ppm):
+def png(ppm, max_width=None):
     raw = ppm.read_bytes()
     match = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", raw)
     if not match:
@@ -35,6 +37,11 @@ def png(ppm):
     pixels = raw[match.end():]
     if w > 1920 or h > 1200 or len(pixels) != w*h*3:
         raise ValueError("unexpected screen size")
+    if max_width and w > max_width:
+        nw, nh = max_width, max(1, h * max_width // w)
+        pixels = b"".join(pixels[((y*h//nh)*w + x*w//nw)*3:((y*h//nh)*w + x*w//nw)*3+3]
+                          for y in range(nh) for x in range(nw))
+        w, h = nw, nh
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag+data) & 0xffffffff)
     rows = b"".join(b"\0" + pixels[i:i+w*3] for i in range(0, len(pixels), w*3))
@@ -51,6 +58,10 @@ def capture(label):
         screens.mkdir(exist_ok=True)
         (screens / ("screen-" + str(label) + ".png")).write_bytes(png(image))
         print("Captured public guest screen", label, flush=True)
+        if os.environ.get("REACTOS_SCREEN_PREVIEW") == "1" and label in (90, 180, 300):
+            preview = png(image, 480)
+            if len(preview) <= 32768:
+                print("GUEST_PREVIEW_" + str(label) + "=" + base64.b64encode(preview).decode(), flush=True)
 
 
 cmd = ["qemu-system-i386", "-accel", "tcg", "-m", "768", "-smp", "1",

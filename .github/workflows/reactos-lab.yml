@@ -30,6 +30,8 @@ jobs:
           mkfs.vfat -F 32 --offset 2048 "$RUNNER_TEMP/lab/disk.img" >/dev/null
           mcopy -i "$RUNNER_TEMP/lab/disk.img@@1048576" "$RUNNER_TEMP/lab/probe.exe" ::probe.exe
       - name: Observe disposable guest
+        env:
+          REACTOS_SCREEN_PREVIEW: '1'
         run: |
           set -eu
           iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
