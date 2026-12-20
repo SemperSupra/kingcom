@@ -1,9 +1,5 @@
 name: ReactOS serial boot census
 on:
-  push:
-    paths:
-      - 'reactos-boot/**'
-      - '.github/workflows/reactos-boot.yml'
   workflow_dispatch:
 permissions:
   contents: read

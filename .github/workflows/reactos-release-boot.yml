@@ -1,9 +1,5 @@
 name: ReactOS release boot comparison
 on:
-  push:
-    paths:
-      - '.github/workflows/reactos-release-boot.yml'
-      - 'reactos-boot/run.py'
   workflow_dispatch:
 permissions:
   contents: read

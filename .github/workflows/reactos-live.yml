@@ -1,0 +1,37 @@
+name: ReactOS 0.4.16 live census
+on:
+  push:
+    paths:
+      - 'reactos-boot/run.py'
+      - 'reactos-boot/prepare-live.py'
+      - 'probe.c'
+      - '.github/workflows/reactos-live.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip tesseract-ocr
+      - name: Prepare pinned live image
+        run: |
+          set -eu
+          curl -fsSL --retry 3 'https://downloads.sourceforge.net/project/reactos/ReactOS/0.4.16/ReactOS-0.4.16-i386.zip' -o "$RUNNER_TEMP/ros.zip"
+          echo "e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a  $RUNNER_TEMP/ros.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ros" "$RUNNER_TEMP/boot"
+          unzip -q "$RUNNER_TEMP/ros.zip" -d "$RUNNER_TEMP/ros"
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          test -n "$iso"
+          sed 's/int serial=(argc==2 \&\& strcmp(argv\[1\],"--serial")==0);/int serial=1;/' probe.c > "$RUNNER_TEMP/probe.c"
+          grep -q 'int serial=1;' "$RUNNER_TEMP/probe.c"
+          i686-w64-mingw32-gcc -O2 "$RUNNER_TEMP/probe.c" -o "$RUNNER_TEMP/boot/probe.exe" -ladvapi32
+          python3 reactos-boot/prepare-live.py "$iso" "$RUNNER_TEMP/boot/probe.exe" "$RUNNER_TEMP/boot"
+      - name: Drive live setup and validate census
+        run: |
+          python3 reactos-boot/run.py "$RUNNER_TEMP/boot/boot.iso" "$RUNNER_TEMP/boot" --legacy-hardware --drive-live --seconds 360

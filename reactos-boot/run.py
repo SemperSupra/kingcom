@@ -61,7 +61,7 @@ def screen(work, label):
                              timeout=20, check=False).stdout.lower()
         result["screenText"] = re.sub(rb"[^a-zA-Z0-9 .:/()_-]+", b" ", ocr)[:240].decode("ascii").strip()
         result["markers"] = [s for s in ("reactos", "freeloader", "setup", "language",
-                              "boot", "error", "disk", "press", "operating")
+                              "boot", "error", "disk", "press", "operating", "keyboard", "next", "livecd")
                              if s.encode() in ocr]
     except (OSError, subprocess.TimeoutExpired):
         result["markers"] = []
@@ -83,6 +83,7 @@ def main():
     p.add_argument("--seconds", type=int, default=420)
     p.add_argument("--legacy-hardware", action="store_true")
     p.add_argument("--enter-menu", action="store_true")
+    p.add_argument("--drive-live", action="store_true")
     a = p.parse_args()
     debug, result, bios = (a.work / n for n in ("debug.log", "result.log", "bios.log"))
     monitor_path = a.work / "monitor.sock"
@@ -113,8 +114,9 @@ def main():
         proc = subprocess.Popen(cmd, stdout=log, stderr=log)
         try:
             start = time.monotonic()
-            todo = [5, 30, 90, 180, 300]
+            todo = list(range(5, a.seconds, 15)) if a.drive_live else [5, 30, 90, 180, 300]
             selected = False
+            advances = 0
             while time.monotonic() - start < a.seconds and proc.poll() is None:
                 if result.exists():
                     for line in bounded(result, 65536).splitlines():
@@ -137,6 +139,11 @@ def main():
                     if a.enter_menu and not selected and "operating" in observation.get("markers", []):
                         monitor(monitor_path, "sendkey ret")
                         selected = True
+                    markers = observation.get("markers", [])
+                    if a.drive_live and advances < 5 and "keyboard" in markers and (
+                            "next" in markers or "livecd" in markers):
+                        monitor(monitor_path, "sendkey ret")
+                        advances += 1
                 time.sleep(2)
             print(json.dumps({"status": "unobserved", "guestExit": proc.poll(),
                               "boot": classify(bounded(debug)), "bios": bios_observation(),
