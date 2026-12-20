@@ -48,6 +48,7 @@ jobs:
         run: |
           set -eu
           python3 wine11-eval/adjust.py wine-source/dlls/oleaut32/typelib.c
+          python3 wine11-eval/adjust-tests.py wine-source/dlls/oleaut32/tests/typelib.c
           cd wine-build
           make -j2 >"$RUNNER_TEMP/rebuild.log" 2>&1 || { tail -80 "$RUNNER_TEMP/rebuild.log"; exit 1; }
       - name: Compare fixed fixture
