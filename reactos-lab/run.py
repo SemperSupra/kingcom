@@ -1,0 +1,106 @@
+"""Bounded disposable ReactOS guest experiment with public-only screen diagnostics."""
+import json
+import re
+import socket
+import struct
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+
+iso, disk, work = map(Path, sys.argv[1:4])
+monitor, serial = work / "monitor.sock", work / "serial.log"
+
+
+def command(text):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        sock.connect(str(monitor))
+        sock.sendall((text + "\n").encode())
+        time.sleep(0.1)
+
+
+def key(value):
+    command("sendkey " + value)
+    time.sleep(0.25)
+
+
+def png(ppm):
+    raw = ppm.read_bytes()
+    match = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", raw)
+    if not match:
+        raise ValueError("unexpected screen format")
+    w, h = map(int, match.groups())
+    pixels = raw[match.end():]
+    if w > 1920 or h > 1200 or len(pixels) != w*h*3:
+        raise ValueError("unexpected screen size")
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag+data) & 0xffffffff)
+    rows = b"".join(b"\0" + pixels[i:i+w*3] for i in range(0, len(pixels), w*3))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", w,h,8,2,0,0,0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def capture(label):
+    image = work / ("screen-" + str(label) + ".ppm")
+    command("screendump " + str(image))
+    time.sleep(2)
+    if image.exists():
+        screens = work / "screens"
+        screens.mkdir(exist_ok=True)
+        (screens / ("screen-" + str(label) + ".png")).write_bytes(png(image))
+        print("Captured public guest screen", label, flush=True)
+
+
+cmd = ["qemu-system-i386", "-accel", "tcg", "-m", "768", "-smp", "1",
+       "-nic", "none", "-display", "none", "-monitor", f"unix:{monitor},server,nowait",
+       "-serial", f"file:{serial}", "-drive", f"file={disk},format=raw,if=ide,index=0",
+       "-cdrom", str(iso), "-boot", "d", "-no-reboot"]
+with (work / "qemu.log").open("wb") as log:
+    proc = subprocess.Popen(cmd, stdout=log, stderr=log)
+    try:
+        start = time.monotonic()
+        done = set()
+        while time.monotonic()-start < 390:
+            if proc.poll() is not None:
+                break
+            elapsed = time.monotonic()-start
+            if serial.exists():
+                for line in serial.read_bytes().splitlines():
+                    marker = line.find(b'{"schema":1,')
+                    if marker >= 0 and line.endswith(b"}"):
+                        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+                        from validate import validate
+                        data = json.loads(line[marker:])
+                        print("GUEST_CENSUS=" + json.dumps(validate(data), sort_keys=True), flush=True)
+                        sys.exit(0)
+            if monitor.exists():
+                if elapsed < 9 and int(elapsed) not in done:
+                    key("spc")
+                    done.add(int(elapsed))
+                for t in (25, 45):
+                    if elapsed >= t and t not in done:
+                        key("ret")
+                        done.add(t)
+                for t in (90, 180, 300, 375):
+                    if elapsed >= t and t not in done:
+                        capture(t)
+                        done.add(t)
+                if elapsed >= 220 and 220 not in done:
+                    key("meta_l-r")
+                    time.sleep(3)
+                    for ch in r"c:\probe.exe --serial":
+                        key({" ": "spc", ":": "shift-semicolon", "\\": "backslash",
+                             ".": "dot", "-": "minus"}.get(ch, ch))
+                    key("ret")
+                    done.add(220)
+            time.sleep(1)
+        raise SystemExit("ReactOS census unobserved")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()

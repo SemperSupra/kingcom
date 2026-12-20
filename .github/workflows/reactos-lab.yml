@@ -1,0 +1,45 @@
+name: ReactOS disposable guest diagnostics
+on:
+  push:
+    paths:
+      - 'reactos-lab/**'
+      - '.github/workflows/reactos-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 dosfstools mtools unzip fdisk
+      - name: Prepare pinned public guest
+        run: |
+          set -eu
+          curl -fsSL --retry 3 'https://downloads.sourceforge.net/project/reactos/ReactOS/0.4.15/ReactOS-0.4.15-x86-live.zip' -o "$RUNNER_TEMP/reactos.zip"
+          echo "78abf2be49936238814adbbe144598451c89008c5b8e0686f1c2fa84c9ca3cf2a  $RUNNER_TEMP/reactos.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ros" "$RUNNER_TEMP/lab"
+          unzip -q "$RUNNER_TEMP/reactos.zip" -d "$RUNNER_TEMP/ros"
+          i686-w64-mingw32-gcc -O2 probe.c -o "$RUNNER_TEMP/lab/probe.exe" -ladvapi32
+          truncate -s 64M "$RUNNER_TEMP/lab/disk.img"
+          printf 'label: dos\nstart=2048, type=c, bootable\n' | sfdisk "$RUNNER_TEMP/lab/disk.img" >/dev/null
+          mkfs.vfat -F 32 --offset 2048 "$RUNNER_TEMP/lab/disk.img" >/dev/null
+          mcopy -i "$RUNNER_TEMP/lab/disk.img@@1048576" "$RUNNER_TEMP/lab/probe.exe" ::probe.exe
+      - name: Observe disposable guest
+        run: |
+          set -eu
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          test -n "$iso"
+          python3 reactos-lab/run.py "$iso" "$RUNNER_TEMP/lab/disk.img" "$RUNNER_TEMP/lab"
+      - name: Save public guest screens
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: reactos-public-guest-screens
+          path: ${{ runner.temp }}/lab/screens/*.png
+          retention-days: 1
+          if-no-files-found: warn
