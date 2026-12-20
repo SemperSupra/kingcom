@@ -20,6 +20,20 @@ def send(sock, key):
     sock.sendall(("sendkey " + key + "\n").encode())
     time.sleep(0.18)
 
+def screen_summary(elapsed):
+    # The guest is freshly created from a public image with synthetic inputs.
+    # OCR is diagnostic only and never qualifies the census.
+    image = work / "screen.ppm"
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        sock.connect(str(monitor))
+        sock.sendall(f"screendump {image}\n".encode())
+        time.sleep(2)
+    if image.exists():
+        result = subprocess.run(["tesseract", str(image), "stdout", "--psm", "11"],
+                                capture_output=True, text=True, timeout=20)
+        print(f"Guest screen at {int(elapsed)}s: {result.stdout[:1200]!r}", flush=True)
+
 def attempt():
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(5)
@@ -35,7 +49,8 @@ with (work / "qemu.log").open("wb") as log:
     try:
         start = time.monotonic()
         attempts = 0
-        while time.monotonic() - start < 660:
+        screens = 0
+        while time.monotonic() - start < 340:
             if proc.poll() is not None:
                 raise SystemExit("ReactOS VM exited before a result")
             if serial.exists():
@@ -47,7 +62,10 @@ with (work / "qemu.log").open("wb") as log:
                         print(json.dumps({"summary": validate(data), "registrations": data["records"]}, sort_keys=True))
                         sys.exit(0)
             elapsed = time.monotonic() - start
-            if elapsed >= 120 + attempts * 90 and attempts < 5 and monitor.exists():
+            if screens < 3 and elapsed >= (80, 160, 260)[screens] and monitor.exists():
+                screen_summary(elapsed)
+                screens += 1
+            if elapsed >= 110 + attempts * 90 and attempts < 3 and monitor.exists():
                 attempt()
                 attempts += 1
             time.sleep(5)

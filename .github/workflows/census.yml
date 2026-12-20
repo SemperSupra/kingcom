@@ -61,7 +61,7 @@ jobs:
       - name: Install emulator and compiler
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 dosfstools mtools unzip fdisk
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 dosfstools mtools unzip fdisk tesseract-ocr
       - name: Fetch and verify ReactOS LiveCD
         run: |
           set -eu
