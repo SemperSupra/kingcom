@@ -61,7 +61,7 @@ def screen(work, label):
                              timeout=20, check=False).stdout.lower()
         result["screenText"] = re.sub(rb"[^a-zA-Z0-9 .:/()_-]+", b" ", ocr)[:240].decode("ascii").strip()
         result["markers"] = [s for s in ("reactos", "freeloader", "setup", "language",
-                              "boot", "error", "disk", "press", "operating", "keyboard", "next", "livecd")
+                              "boot", "error", "disk", "press", "operating", "keyboard", "next", "livecd", "finish", "start", "open", "run")
                              if s.encode() in ocr]
     except (OSError, subprocess.TimeoutExpired):
         result["markers"] = []
@@ -84,6 +84,7 @@ def main():
     p.add_argument("--legacy-hardware", action="store_true")
     p.add_argument("--enter-menu", action="store_true")
     p.add_argument("--drive-live", action="store_true")
+    p.add_argument("--probe-dir", type=Path)
     a = p.parse_args()
     debug, result, bios = (a.work / n for n in ("debug.log", "result.log", "bios.log"))
     monitor_path = a.work / "monitor.sock"
@@ -95,12 +96,17 @@ def main():
            "-serial", "file:" + str(debug), "-serial", "file:" + str(result),
            "-cdrom", str(a.iso), "-boot", "d", "-no-reboot"]
     if a.legacy_hardware:
-        disk = a.work / "blank-disk.raw"
-        with disk.open("wb") as f:
-            f.truncate(1024 * 1024 * 1024)
-        cmd[1:1] = ["-machine", "pc", "-cpu", "pentium3", "-drive",
-                     "file=" + str(disk) + ",format=raw,if=ide,index=0"]
+        cmd[1:1] = ["-machine", "pc", "-cpu", "pentium3"]
+        if not a.probe_dir:
+            disk = a.work / "blank-disk.raw"
+            with disk.open("wb") as f:
+                f.truncate(1024 * 1024 * 1024)
+            cmd[1:1] = ["-drive", "file=" + str(disk) + ",format=raw,if=ide,index=0"]
         cmd[cmd.index("std")] = "cirrus"
+    if a.probe_dir:
+        if not (a.probe_dir / "probe.exe").is_file():
+            raise ValueError("Missing fixed probe")
+        cmd[1:1] = ["-drive", "file=fat:ro:" + str(a.probe_dir) + ",format=raw,if=ide,index=0"]
     catalog = boot_catalog(a.iso)
     def bios_observation():
         data = bounded(bios)
@@ -117,6 +123,8 @@ def main():
             todo = list(range(5, a.seconds, 15)) if a.drive_live else [5, 30, 90, 180, 300]
             selected = False
             advances = 0
+            launch_stage = 0
+            last_action = 0
             while time.monotonic() - start < a.seconds and proc.poll() is None:
                 if result.exists():
                     for line in bounded(result, 65536).splitlines():
@@ -140,14 +148,29 @@ def main():
                         monitor(monitor_path, "sendkey ret")
                         selected = True
                     markers = observation.get("markers", [])
-                    if a.drive_live and advances < 5 and "keyboard" in markers and (
-                            "next" in markers or "livecd" in markers):
-                        monitor(monitor_path, "sendkey ret")
-                        advances += 1
+                    if a.drive_live and elapsed - last_action >= 20:
+                        if advances < 5 and "keyboard" in markers and (
+                                "next" in markers or "livecd" in markers):
+                            monitor(monitor_path, "sendkey ret")
+                            advances += 1
+                            last_action = elapsed
+                        elif a.probe_dir and launch_stage == 0 and advances and elapsed > 90 and "keyboard" not in markers:
+                            reply = monitor(monitor_path, "sendkey meta_l-r")
+                            if b"unknown" not in reply.lower():
+                                launch_stage = 1
+                                last_action = elapsed
+                        elif a.probe_dir and launch_stage == 1 and ("open" in markers or "run" in markers):
+                            keys = {"c":"c", ":":"shift-semicolon", "\\":"backslash", ".":"dot"}
+                            for char in "c:\\probe.exe":
+                                monitor(monitor_path, "sendkey " + keys.get(char, char))
+                                time.sleep(0.18)
+                            monitor(monitor_path, "sendkey ret")
+                            launch_stage = 2
+                            last_action = elapsed
                 time.sleep(2)
             print(json.dumps({"status": "unobserved", "guestExit": proc.poll(),
                               "boot": classify(bounded(debug)), "bios": bios_observation(),
-                              "catalog": catalog, "screens": observations}))
+                              "catalog": catalog, "screens": observations[-12:]}))
             return 1
         finally:
             if proc.poll() is None:
