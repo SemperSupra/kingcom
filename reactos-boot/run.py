@@ -157,7 +157,11 @@ def main():
                         selected = True
                         last_action = elapsed
                     if a.drive_live and elapsed - last_action >= 20:
-                        if advances < 5 and "keyboard" in markers and (
+                        if advances < 5 and re.search(r"run.{0,12}reactos.{0,10}live", observation.get("screenText", "")):
+                            monitor(monitor_path, "sendkey ret")
+                            advances += 1
+                            last_action = elapsed
+                        elif advances < 5 and "keyboard" in markers and (
                                 "next" in markers or "livecd" in markers):
                             monitor(monitor_path, "sendkey ret")
                             advances += 1
