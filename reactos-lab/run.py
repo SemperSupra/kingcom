@@ -1,7 +1,5 @@
 """Bounded disposable ReactOS guest experiment with public-only screen diagnostics."""
 import json
-import base64
-import os
 import re
 import socket
 import struct
@@ -69,10 +67,7 @@ def capture(label):
         screens.mkdir(exist_ok=True)
         (screens / ("screen-" + str(label) + ".png")).write_bytes(png(image))
         print("Captured public guest screen", label, flush=True)
-        if os.environ.get("REACTOS_SCREEN_PREVIEW") == "1" and label in (30, 90, 180, 240):
-            preview = png(image, 480)
-            if len(preview) <= 32768:
-                print("GUEST_PREVIEW_" + str(label) + "=" + base64.b64encode(preview).decode(), flush=True)
+
 
 
 cmd = ["qemu-system-i386", "-accel", "tcg", "-m", "768", "-smp", "1",
