@@ -1,7 +1,9 @@
-"""Run an isolated ReactOS guest and classify bounded serial observations."""
+"""Run an isolated ReactOS guest and classify bounded boot observations."""
 import argparse
 import json
 from pathlib import Path
+import re
+import socket
 import subprocess
 import time
 
@@ -13,34 +15,111 @@ def classify(data):
             "bugcheckMentioned": b"bugcheck" in lower or b"bug check" in lower}
 
 
+def bounded(path, limit=1048576):
+    if not path.exists():
+        return b""
+    with path.open("rb") as f:
+        return f.read(limit)
+
+
+def monitor(path, command):
+    def prompt(sock):
+        response = b""
+        while b"(qemu)" not in response:
+            chunk = sock.recv(4096)
+            if not chunk or len(response) > 65536:
+                raise RuntimeError("Monitor unavailable")
+            response += chunk
+        return response
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        sock.connect(str(path))
+        prompt(sock)
+        sock.sendall((command + "\n").encode())
+        return prompt(sock)
+
+
+def screen(work, label):
+    path = work / ("screen-" + str(label) + ".ppm")
+    reply = monitor(work / "monitor.sock", "screendump " + str(path))
+    if b"Error" in reply or not path.exists():
+        return {"capture": "failed"}
+    raw = bounded(path, 8 * 1024 * 1024)
+    header = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", raw)
+    if not header:
+        return {"capture": "invalid"}
+    w, h = map(int, header.groups())
+    pixels = raw[header.end():]
+    if w > 1920 or h > 1200 or len(pixels) != w*h*3:
+        return {"capture": "invalid"}
+    sample = pixels[::max(3, (len(pixels)//10000)//3*3)]
+    result = {"capture": "observed", "width": w, "height": h,
+              "nonzeroSamples": sum(x != 0 for x in sample),
+              "distinctSamples": len(set(sample))}
+    try:
+        ocr = subprocess.run(["tesseract", str(path), "stdout"], capture_output=True,
+                             timeout=20, check=False).stdout.lower()
+        result["markers"] = [s for s in ("reactos", "freeloader", "setup", "language",
+                              "boot", "error", "disk", "press", "operating")
+                             if s.encode() in ocr]
+    except (OSError, subprocess.TimeoutExpired):
+        result["markers"] = []
+    path.unlink(missing_ok=True)
+    return result
+
+
+def boot_catalog(iso):
+    p = subprocess.run(["xorriso", "-indev", str(iso), "-report_el_torito", "plain"],
+                       capture_output=True, timeout=30, check=False)
+    report = p.stdout + p.stderr
+    return {"readable": p.returncode == 0, "elTorito": b"El Torito boot img" in report}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("iso", type=Path)
     p.add_argument("work", type=Path)
     p.add_argument("--seconds", type=int, default=420)
     a = p.parse_args()
-    debug, result = a.work / "debug.log", a.work / "result.log"
+    debug, result, bios = (a.work / n for n in ("debug.log", "result.log", "bios.log"))
+    monitor_path = a.work / "monitor.sock"
     cmd = ["qemu-system-i386", "-accel", "tcg", "-m", "1024", "-smp", "1",
-           "-nic", "none", "-vga", "std", "-display", "none", "-monitor", "none",
+           "-nic", "none", "-vga", "std", "-vnc", "unix:" + str(a.work / "vnc.sock"),
+           "-monitor", "unix:" + str(monitor_path) + ",server,nowait",
+           "-chardev", "file,id=bios,path=" + str(bios),
+           "-device", "isa-debugcon,iobase=0x402,chardev=bios",
            "-serial", "file:" + str(debug), "-serial", "file:" + str(result),
            "-cdrom", str(a.iso), "-boot", "d", "-no-reboot"]
+    catalog = boot_catalog(a.iso)
+    observations = []
     with (a.work / "qemu.log").open("wb") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=log)
         try:
-            until = time.monotonic() + a.seconds
-            while time.monotonic() < until and proc.poll() is None:
+            start = time.monotonic()
+            todo = [5, 30, 90, 180, 300]
+            while time.monotonic() - start < a.seconds and proc.poll() is None:
                 if result.exists():
-                    for line in result.read_bytes()[:65536].splitlines():
+                    for line in bounded(result, 65536).splitlines():
                         if line.startswith(b'{"schema":1,'):
                             import sys
                             sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
                             from validate import validate
                             print(json.dumps({"status": "observed", "census": validate(json.loads(line)),
-                                              "boot": classify(debug.read_bytes()[:1048576] if debug.exists() else b"")}))
+                                              "boot": classify(bounded(debug)), "catalog": catalog,
+                                              "screens": observations}))
                             return 0
+                elapsed = time.monotonic() - start
+                if todo and elapsed >= todo[0] and monitor_path.exists():
+                    label = todo.pop(0)
+                    try:
+                        observation = screen(a.work, label)
+                    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                        observation = {"capture": "failed"}
+                    observations.append({"seconds": label, **observation})
                 time.sleep(2)
             print(json.dumps({"status": "unobserved", "guestExit": proc.poll(),
-                              "boot": classify(debug.read_bytes()[:1048576] if debug.exists() else b"")}))
+                              "boot": classify(bounded(debug)), "biosBytes": len(bounded(bios)),
+                              "catalog": catalog, "screens": observations}))
             return 1
         finally:
             if proc.poll() is None:

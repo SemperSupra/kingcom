@@ -16,7 +16,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip tesseract-ocr
       - name: Prepare disposable debug LiveCD
         run: |
           set -eu
@@ -30,4 +30,4 @@ jobs:
           i686-w64-mingw32-gcc -O2 "$RUNNER_TEMP/probe.c" -o "$RUNNER_TEMP/boot/probe.exe" -ladvapi32
           python3 reactos-boot/prepare.py "$iso" "$RUNNER_TEMP/boot/probe.exe" "$RUNNER_TEMP/boot"
       - name: Observe isolated serial census
-        run: python3 reactos-boot/run.py "$RUNNER_TEMP/boot/boot.iso" "$RUNNER_TEMP/boot" --seconds 420
+        run: python3 reactos-boot/run.py "$RUNNER_TEMP/boot/boot.iso" "$RUNNER_TEMP/boot" --seconds 360
