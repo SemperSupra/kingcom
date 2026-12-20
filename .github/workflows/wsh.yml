@@ -1,0 +1,40 @@
+name: Script host dictionary smoke
+on:
+  push:
+    paths:
+      - 'wsh-smoke/**'
+      - '.github/workflows/wsh.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-vs2026-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - shell: pwsh
+        run: |
+          cscript.exe //nologo .\wsh-smoke\dictionary.vbs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  wine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth
+      - name: Observe script host
+        env:
+          WINEDEBUG: '-all'
+          WINEARCH: win64
+          WINEPREFIX: ${{ runner.temp }}/wsh-prefix
+        run: |
+          set -eu
+          timeout 180 xvfb-run -a wineboot -u >/dev/null 2>&1
+          script=$(xvfb-run -a winepath -w "$PWD/wsh-smoke/dictionary.vbs")
+          timeout 90 xvfb-run -a wine cscript.exe //nologo "$script" 2>/dev/null
