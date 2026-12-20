@@ -41,6 +41,10 @@ jobs:
           export WINEPREFIX="$RUNNER_TEMP/wine-prefix" WINEARCH=win64 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
           timeout 240 xvfb-run -a ./wine "$RUNNER_TEMP/kinds.exe" >"$RUNNER_TEMP/before.log" 2>&1
           grep '^{"schema":1,"scenario":"stdole2-kinds"' "$RUNNER_TEMP/before.log"
+      - name: Run baseline upstream typelib suite
+        run: |
+          cd wine-build
+          bash ../wine11-eval/run-typelib.sh "$RUNNER_TEMP/baseline-typelib.log"
       - name: Build experimental output behavior
         run: |
           set -eu
@@ -55,18 +59,9 @@ jobs:
           timeout 240 xvfb-run -a ./wine "$RUNNER_TEMP/kinds.exe" >"$RUNNER_TEMP/after.log" 2>&1
           grep '^{"schema":1,"scenario":"stdole2-kinds"' "$RUNNER_TEMP/after.log"
           python3 ../wine11-eval/compare.py "$RUNNER_TEMP/before.log" "$RUNNER_TEMP/after.log"
-      - name: Run upstream typelib regression
+      - name: Compare upstream typelib regressions
         run: |
           set -eu
           cd wine-build
-          target=$(sed -n 's/^\([^ #]*\/oleaut32_test\.exe\):.*/\1/p' Makefile | head -1)
-          test -n "$target"
-          make -j2 "$target" >"$RUNNER_TEMP/test-build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/test-build.log"; exit 1; }
-          export WINEPREFIX="$RUNNER_TEMP/wine-test-prefix" WINEARCH=win64 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
-          set +e
-          timeout 600 xvfb-run -a ./wine "./$target" typelib >"$RUNNER_TEMP/typelib.log" 2>&1
-          rc=$?
-          set -e
-          echo "typelib exit: $rc"
-          grep -E 'tests executed|failures|todo successes' "$RUNNER_TEMP/typelib.log" | tail -15 || true
-          test "$rc" -eq 0
+          bash ../wine11-eval/run-typelib.sh "$RUNNER_TEMP/candidate-typelib.log"
+          python3 ../wine11-eval/compare-tests.py "$RUNNER_TEMP/baseline-typelib.log" "$RUNNER_TEMP/candidate-typelib.log"
