@@ -1,0 +1,43 @@
+name: Dictionary Automation smoke
+on:
+  push:
+    paths:
+      - 'dictionary-smoke/**'
+      - '.github/workflows/dictionary.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x64
+          - runner: windows-11-vs2026-arm
+            target: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - shell: pwsh
+        run: ./dictionary-smoke/build.ps1 -Target ${{ matrix.target }}
+  wine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth gcc-mingw-w64-x86-64
+      - name: Run isolated smoke
+        env:
+          WINEDEBUG: '-all'
+          WINEARCH: win64
+          WINEPREFIX: ${{ runner.temp }}/dictionary-prefix
+        run: |
+          set -eu
+          x86_64-w64-mingw32-gcc -O2 -Wall dictionary-smoke/dictionary.c -o "$RUNNER_TEMP/dictionary.exe" -lole32 -loleaut32 -luuid
+          timeout 180 xvfb-run -a wineboot -u >/dev/null 2>&1
+          timeout 90 xvfb-run -a wine "$RUNNER_TEMP/dictionary.exe" 2>/dev/null

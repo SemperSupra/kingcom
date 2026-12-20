@@ -2,6 +2,11 @@ name: Synthetic COM registration census
 on:
   push:
     branches: [main]
+    paths:
+      - 'probe.c'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/census.yml'
   workflow_dispatch:
 permissions:
   contents: read
