@@ -40,5 +40,17 @@ def validate(data):
             "records": len(seen), "statuses": counts, "runtimeQualified": False}
 
 
+def read_result(path):
+    # Wine launchers may emit non-probe lines on stdout. Accept exactly one
+    # complete probe record, and validate it before exposing any output.
+    lines = Path(path).read_text().splitlines()
+    candidates = [line for line in lines if line.startswith('{"schema":1,')]
+    if len(candidates) != 1:
+        raise ValueError(f"Expected one probe result, found {len(candidates)}")
+    data = json.loads(candidates[0])
+    summary = validate(data)
+    return {"summary": summary, "registrations": data["records"]}
+
+
 if __name__ == "__main__":
-    print(json.dumps(validate(json.loads(Path(sys.argv[1]).read_text())), sort_keys=True))
+    print(json.dumps(read_result(sys.argv[1]), sort_keys=True))

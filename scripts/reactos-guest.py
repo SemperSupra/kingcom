@@ -43,7 +43,8 @@ with (work / "qemu.log").open("wb") as log:
                 for line in raw.splitlines():
                     marker = line.find(b'{"schema":1,')
                     if marker >= 0 and line.endswith(b"}"):
-                        print(json.dumps(validate(json.loads(line[marker:])), sort_keys=True))
+                        data = json.loads(line[marker:])
+                        print(json.dumps({"summary": validate(data), "registrations": data["records"]}, sort_keys=True))
                         sys.exit(0)
             elapsed = time.monotonic() - start
             if elapsed >= 120 + attempts * 90 and attempts < 5 and monitor.exists():

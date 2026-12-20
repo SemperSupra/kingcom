@@ -66,7 +66,7 @@ jobs:
         run: |
           set -eu
           curl -fL --retry 3 'https://downloads.sourceforge.net/project/reactos/ReactOS/0.4.15/ReactOS-0.4.15-x86-live.zip' -o "$RUNNER_TEMP/reactos.zip"
-          echo "78abf2be49936238814adbbe144598451c89008c5b8e0686f1c2fa84c9ca3cf2a  $RUNNER_TEMP/reactos.zip" | sha256sum -c -
+          echo "78abf2be49936238814adbbe144598451c89008c5b8e0686f1c2fa84c9ca3cf2  $RUNNER_TEMP/reactos.zip" | sha256sum -c -
           mkdir "$RUNNER_TEMP/ros"
           unzip -q "$RUNNER_TEMP/reactos.zip" -d "$RUNNER_TEMP/ros"
       - name: Run isolated ReactOS guest
