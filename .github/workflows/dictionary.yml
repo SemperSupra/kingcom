@@ -41,3 +41,5 @@ jobs:
           x86_64-w64-mingw32-gcc -O2 -Wall dictionary-smoke/dictionary.c -o "$RUNNER_TEMP/dictionary.exe" -lole32 -loleaut32 -luuid
           timeout 180 xvfb-run -a wineboot -u >/dev/null 2>&1
           timeout 90 xvfb-run -a wine "$RUNNER_TEMP/dictionary.exe" 2>/dev/null
+          x86_64-w64-mingw32-gcc -O2 -Wall dictionary-smoke/negative.c -o "$RUNNER_TEMP/negative.exe" -lole32 -loleaut32 -luuid
+          timeout 90 xvfb-run -a wine "$RUNNER_TEMP/negative.exe" 2>/dev/null
