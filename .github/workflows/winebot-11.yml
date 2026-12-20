@@ -36,16 +36,23 @@ jobs:
           set -eu
           x86_64-w64-mingw32-gcc -O2 typelib-kinds/kinds.c -o "$RUNNER_TEMP/kinds.exe" -loleaut32 -lole32 -luuid
           docker run -d --name kingcom-winebot --network none \
-            -e MODE=headless -e WINEPREFIX=/tmp/kingcom-prefix \
+            -e MODE=headless -e WINEPREFIX=/tmp/kingcom-prefix -e ENABLE_API=1 \
             -e WINEBOT_RECORD=0 -e WINEBOT_INPUT_TRACE=0 \
             -e WINEBOT_INPUT_TRACE_WINDOWS=0 kingcom-winebot:11
           trap 'docker rm -f kingcom-winebot >/dev/null 2>&1 || true' EXIT
+          docker exec kingcom-winebot wine --version | grep -E '^wine-11\.0($|[^0-9])'
+          health() {
+            docker exec kingcom-winebot sh -c 'test -s /tmp/winebot_api_token && curl -fsS -H "X-API-Key: $(cat /tmp/winebot_api_token)" http://127.0.0.1:8000/health >/dev/null'
+          }
           for i in $(seq 1 90); do
-            if docker exec kingcom-winebot curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then break; fi
+            if health 2>/dev/null; then break; fi
             sleep 2
           done
-          docker exec kingcom-winebot curl -fsS http://127.0.0.1:8000/health >/dev/null
-          docker exec kingcom-winebot wine --version | grep -E '^wine-11\.0($|[^0-9])'
+          if ! health 2>/dev/null; then
+            docker inspect --format 'Container state: {{.State.Status}} exit={{.State.ExitCode}}' kingcom-winebot
+            docker logs kingcom-winebot 2>&1 | grep -oE 'WINEBOT_STARTUP_ERROR stage=[a-z/-]+ rc=[0-9]+|Pass [234]: [A-Za-z ]+' | tail -10 || true
+            exit 1
+          fi
           docker cp "$RUNNER_TEMP/kinds.exe" kingcom-winebot:/tmp/kinds.exe
           timeout 120 docker exec -e DISPLAY=:99 -e WINEDEBUG=-all \
             -e WINEPREFIX=/tmp/kingcom-prefix kingcom-winebot wine /tmp/kinds.exe
