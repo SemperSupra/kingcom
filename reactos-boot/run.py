@@ -152,6 +152,10 @@ def main():
                         monitor(monitor_path, "sendkey ret")
                         selected = True
                     markers = observation.get("markers", [])
+                    if a.drive_live and not selected and "operating" in markers:
+                        monitor(monitor_path, "sendkey ret")
+                        selected = True
+                        last_action = elapsed
                     if a.drive_live and elapsed - last_action >= 20:
                         if advances < 5 and "keyboard" in markers and (
                                 "next" in markers or "livecd" in markers):
