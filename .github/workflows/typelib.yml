@@ -1,0 +1,43 @@
+name: Standard type library smoke
+on:
+  push:
+    paths:
+      - 'typelib-smoke/**'
+      - '.github/workflows/typelib.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x64
+          - runner: windows-11-vs2026-arm
+            target: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - shell: pwsh
+        run: ./typelib-smoke/build.ps1 -Target ${{ matrix.target }}
+  wine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth gcc-mingw-w64-x86-64
+      - name: Observe standard type library
+        env:
+          WINEDEBUG: '-all'
+          WINEARCH: win64
+          WINEPREFIX: ${{ runner.temp }}/typelib-prefix
+        run: |
+          set -eu
+          x86_64-w64-mingw32-gcc -O2 -Wall typelib-smoke/bindtype.c -o "$RUNNER_TEMP/bindtype.exe" -loleaut32 -lole32 -luuid
+          timeout 180 xvfb-run -a wineboot -u >/dev/null 2>&1
+          timeout 90 xvfb-run -a wine "$RUNNER_TEMP/bindtype.exe" 2>/dev/null
