@@ -13,22 +13,24 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Resolve public WineBot image
-        id: image
-        run: |
-          set -eu
-          docker pull ghcr.io/sempersupra/winebot:latest-rel
-          digest=$(docker image inspect ghcr.io/sempersupra/winebot:latest-rel --format '{{index .RepoDigests 0}}')
-          test -n "$digest"
-          echo "base=$digest" >> "$GITHUB_OUTPUT"
-          echo "Resolved WineBot image: $digest"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SemperSupra/WineBot
+          ref: f5ba0256f330958dcf35710a822508cdb31fc40b
+          path: winebot-source
+          persist-credentials: false
       - name: Install synthetic probe compiler
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
-      - name: Build WineBot with Wine 11
+      - name: Build pinned WineBot source with Wine 11
         run: |
-          docker build --build-arg "WINEBOT_BASE=${{ steps.image.outputs.base }}" -t kingcom-winebot:11 winebot-11
+          set -eu
+          git -C winebot-source rev-parse HEAD
+          docker build --target final -f winebot-source/docker/base.Dockerfile -t kingcom-winebot-base:stock winebot-source
+          docker build --build-arg WINEBOT_BASE=kingcom-winebot-base:stock -t kingcom-winebot-base:11 winebot-11
+          docker build --target intent-slim --build-arg BASE_IMAGE=kingcom-winebot-base:11 \
+            -f winebot-source/docker/Dockerfile -t kingcom-winebot:11 winebot-source
       - name: Run isolated WineBot
         run: |
           set -eu
