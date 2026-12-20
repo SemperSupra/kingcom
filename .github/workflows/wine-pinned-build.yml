@@ -1,0 +1,71 @@
+name: Pinned Wine type-library compatibility experiment
+on:
+  push:
+    paths:
+      - '.github/workflows/wine-pinned-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: wine-mirror/wine
+          ref: c8cb72863a2413b76c292ed9f2bd79cfcd1ecb32
+          path: wine-source
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 flex bison xorg-dev libfreetype-dev libfontconfig1-dev xvfb xauth
+      - name: Configure and build pinned Wine
+        run: |
+          set -eu
+          git -C wine-source rev-parse HEAD
+          cat wine-source/VERSION
+          mkdir wine-build
+          cd wine-build
+          ../wine-source/configure --enable-win64 >"$RUNNER_TEMP/configure.log" 2>&1 || { tail -60 "$RUNNER_TEMP/configure.log"; exit 1; }
+          make -j2 >"$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Capture baseline
+        run: |
+          set -eu
+          x86_64-w64-mingw32-gcc -O2 typelib-kinds/kinds.c -o "$RUNNER_TEMP/kinds.exe" -loleaut32 -lole32 -luuid
+          cd wine-build
+          ./wine --version
+          export WINEPREFIX="$RUNNER_TEMP/wine-prefix" WINEARCH=win64 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
+          timeout 240 xvfb-run -a ./wine "$RUNNER_TEMP/kinds.exe" >"$RUNNER_TEMP/before.log" 2>&1
+          grep '^{"schema":1,"scenario":"stdole2-kinds"' "$RUNNER_TEMP/before.log"
+      - name: Build experimental output behavior
+        run: |
+          set -eu
+          python3 wine11-eval/adjust.py wine-source/dlls/oleaut32/typelib.c
+          cd wine-build
+          make -j2 >"$RUNNER_TEMP/rebuild.log" 2>&1 || { tail -80 "$RUNNER_TEMP/rebuild.log"; exit 1; }
+      - name: Compare fixed fixture
+        run: |
+          set -eu
+          cd wine-build
+          export WINEPREFIX="$RUNNER_TEMP/wine-prefix" WINEARCH=win64 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
+          timeout 240 xvfb-run -a ./wine "$RUNNER_TEMP/kinds.exe" >"$RUNNER_TEMP/after.log" 2>&1
+          grep '^{"schema":1,"scenario":"stdole2-kinds"' "$RUNNER_TEMP/after.log"
+          python3 ../wine11-eval/compare.py "$RUNNER_TEMP/before.log" "$RUNNER_TEMP/after.log"
+      - name: Run upstream typelib regression
+        run: |
+          set -eu
+          cd wine-build
+          target=$(sed -n 's/^\([^ #]*\/oleaut32_test\.exe\):.*/\1/p' Makefile | head -1)
+          test -n "$target"
+          make -j2 "$target" >"$RUNNER_TEMP/test-build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/test-build.log"; exit 1; }
+          export WINEPREFIX="$RUNNER_TEMP/wine-test-prefix" WINEARCH=win64 WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
+          set +e
+          timeout 600 xvfb-run -a ./wine "./$target" typelib >"$RUNNER_TEMP/typelib.log" 2>&1
+          rc=$?
+          set -e
+          echo "typelib exit: $rc"
+          grep -E 'tests executed|failures|todo successes' "$RUNNER_TEMP/typelib.log" | tail -15 || true
+          test "$rc" -eq 0
