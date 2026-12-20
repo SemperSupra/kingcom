@@ -18,7 +18,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip tesseract-ocr
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip tesseract-ocr fdisk dosfstools mtools
       - name: Prepare pinned live image
         run: |
           set -eu
@@ -31,8 +31,13 @@ jobs:
           sed 's/"COM1"/"COM2"/g; s/int serial=(argc==2 \&\& strcmp(argv\[1\],"--serial")==0);/int serial=1;/' probe.c > "$RUNNER_TEMP/probe.c"
           grep -q 'int serial=1;' "$RUNNER_TEMP/probe.c"
           i686-w64-mingw32-gcc -O2 "$RUNNER_TEMP/probe.c" -o "$RUNNER_TEMP/probe-drive/probe.exe" -ladvapi32
+          disk="$RUNNER_TEMP/probe.raw"
+          truncate -s 64M "$disk"
+          printf 'label: dos\n, , c\n' | sfdisk "$disk" >/dev/null
+          mkfs.vfat -F 32 --offset=2048 "$disk" >/dev/null
+          mcopy -i "$disk@@1048576" "$RUNNER_TEMP/probe-drive/probe.exe" ::probe.exe
       - name: Drive live setup and validate census
         run: |
           iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
           python3 reactos-boot/run.py "$iso" "$RUNNER_TEMP/boot" --legacy-hardware --drive-live \
-            --probe-dir "$RUNNER_TEMP/probe-drive" --seconds 360
+            --probe-disk "$RUNNER_TEMP/probe.raw" --seconds 360

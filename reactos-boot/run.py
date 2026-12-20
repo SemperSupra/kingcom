@@ -84,7 +84,7 @@ def main():
     p.add_argument("--legacy-hardware", action="store_true")
     p.add_argument("--enter-menu", action="store_true")
     p.add_argument("--drive-live", action="store_true")
-    p.add_argument("--probe-dir", type=Path)
+    p.add_argument("--probe-disk", type=Path)
     a = p.parse_args()
     debug, result, bios = (a.work / n for n in ("debug.log", "result.log", "bios.log"))
     monitor_path = a.work / "monitor.sock"
@@ -97,16 +97,16 @@ def main():
            "-cdrom", str(a.iso), "-boot", "d", "-no-reboot"]
     if a.legacy_hardware:
         cmd[1:1] = ["-machine", "pc", "-cpu", "pentium3"]
-        if not a.probe_dir:
+        if not a.probe_disk:
             disk = a.work / "blank-disk.raw"
             with disk.open("wb") as f:
                 f.truncate(1024 * 1024 * 1024)
             cmd[1:1] = ["-drive", "file=" + str(disk) + ",format=raw,if=ide,index=0"]
         cmd[cmd.index("std")] = "cirrus"
-    if a.probe_dir:
-        if not (a.probe_dir / "probe.exe").is_file():
-            raise ValueError("Missing fixed probe")
-        cmd[1:1] = ["-drive", "file=fat:ro:" + str(a.probe_dir) + ",format=raw,if=ide,index=0"]
+    if a.probe_disk:
+        if not a.probe_disk.is_file():
+            raise ValueError("Missing fixed probe disk")
+        cmd[1:1] = ["-drive", "file=" + str(a.probe_disk) + ",format=raw,if=ide,index=0"]
     catalog = boot_catalog(a.iso)
     def bios_observation():
         data = bounded(bios)
@@ -154,12 +154,12 @@ def main():
                             monitor(monitor_path, "sendkey ret")
                             advances += 1
                             last_action = elapsed
-                        elif a.probe_dir and launch_stage == 0 and advances and elapsed > 90 and "keyboard" not in markers:
+                        elif a.probe_disk and launch_stage == 0 and advances and elapsed > 90 and "keyboard" not in markers:
                             reply = monitor(monitor_path, "sendkey meta_l-r")
                             if b"unknown" not in reply.lower():
                                 launch_stage = 1
                                 last_action = elapsed
-                        elif a.probe_dir and launch_stage == 1 and ("open" in markers or "run" in markers):
+                        elif a.probe_disk and launch_stage == 1 and ("open" in markers or "run" in markers):
                             keys = {"c":"c", ":":"shift-semicolon", "\\":"backslash", ".":"dot"}
                             for char in "c:\\probe.exe":
                                 monitor(monitor_path, "sendkey " + keys.get(char, char))
@@ -168,7 +168,11 @@ def main():
                             launch_stage = 2
                             last_action = elapsed
                 time.sleep(2)
-            print(json.dumps({"status": "unobserved", "guestExit": proc.poll(),
+            qlog = bounded(a.work / "qemu.log", 16384).lower()
+            errors = [name for needle, name in ((b"could not open", "open-failed"),
+                (b"invalid", "invalid-option"), (b"not supported", "unsupported"),
+                (b"failed", "failed"), (b"error", "error")) if needle in qlog]
+            print(json.dumps({"status": "unobserved", "guestExit": proc.poll(), "qemuErrors": errors,
                               "boot": classify(bounded(debug)), "bios": bios_observation(),
                               "catalog": catalog, "screens": observations[-12:]}))
             return 1
