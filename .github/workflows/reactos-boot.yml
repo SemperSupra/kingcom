@@ -29,5 +29,10 @@ jobs:
           sed 's/"COM1"/"COM2"/g' probe.c > "$RUNNER_TEMP/probe.c"
           i686-w64-mingw32-gcc -O2 "$RUNNER_TEMP/probe.c" -o "$RUNNER_TEMP/boot/probe.exe" -ladvapi32
           python3 reactos-boot/prepare.py "$iso" "$RUNNER_TEMP/boot/probe.exe" "$RUNNER_TEMP/boot"
-      - name: Observe isolated serial census
-        run: python3 reactos-boot/run.py "$RUNNER_TEMP/boot/boot.iso" "$RUNNER_TEMP/boot" --seconds 360
+      - name: Compare stock and prepared boot stages
+        run: |
+          set -eu
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          mkdir "$RUNNER_TEMP/stock"
+          python3 reactos-boot/run.py "$iso" "$RUNNER_TEMP/stock" --seconds 45 || true
+          python3 reactos-boot/run.py "$RUNNER_TEMP/boot/boot.iso" "$RUNNER_TEMP/boot" --seconds 180

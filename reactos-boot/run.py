@@ -57,8 +57,9 @@ def screen(work, label):
               "nonzeroSamples": sum(x != 0 for x in sample),
               "distinctSamples": len(set(sample))}
     try:
-        ocr = subprocess.run(["tesseract", str(path), "stdout"], capture_output=True,
+        ocr = subprocess.run(["tesseract", str(path), "stdout", "--psm", "6"], capture_output=True,
                              timeout=20, check=False).stdout.lower()
+        result["screenText"] = re.sub(rb"[^a-zA-Z0-9 .:/()_-]+", b" ", ocr)[:240].decode("ascii").strip()
         result["markers"] = [s for s in ("reactos", "freeloader", "setup", "language",
                               "boot", "error", "disk", "press", "operating")
                              if s.encode() in ocr]
@@ -91,6 +92,13 @@ def main():
            "-serial", "file:" + str(debug), "-serial", "file:" + str(result),
            "-cdrom", str(a.iso), "-boot", "d", "-no-reboot"]
     catalog = boot_catalog(a.iso)
+    def bios_observation():
+        data = bounded(bios)
+        lines = [line.strip() for line in data.splitlines() if
+                 any(word in line.lower() for word in (b"booting", b"boot failed", b"bootable", b"cdrom", b"cd-rom"))]
+        return {"bytes": len(data), "bootMessages": [
+            re.sub(rb"[^a-zA-Z0-9 .:/()_-]+", b" ", line)[:160].decode("ascii").strip()
+            for line in lines[-12:]]}
     observations = []
     with (a.work / "qemu.log").open("wb") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=log)
@@ -118,7 +126,7 @@ def main():
                     observations.append({"seconds": label, **observation})
                 time.sleep(2)
             print(json.dumps({"status": "unobserved", "guestExit": proc.poll(),
-                              "boot": classify(bounded(debug)), "biosBytes": len(bounded(bios)),
+                              "boot": classify(bounded(debug)), "bios": bios_observation(),
                               "catalog": catalog, "screens": observations}))
             return 1
         finally:
