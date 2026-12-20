@@ -35,6 +35,9 @@ jobs:
           WINEPREFIX: ${{ runner.temp }}/wsh-prefix
         run: |
           set -eu
-          timeout 180 xvfb-run -a wineboot -u >/dev/null 2>&1
-          script=$(xvfb-run -a winepath -w "$PWD/wsh-smoke/dictionary.vbs")
-          timeout 90 xvfb-run -a wine cscript.exe //nologo "$script" 2>/dev/null
+          timeout 240 xvfb-run -a bash -c '
+            set -eu
+            wineboot -u
+            script=$(winepath -w "$PWD/wsh-smoke/dictionary.vbs")
+            wine cscript.exe //nologo "$script"
+          '
