@@ -1,0 +1,77 @@
+name: Portable file checks
+on:
+  push:
+    paths: ['.github/workflows/portable-files.yml']
+permissions: {}
+jobs:
+  editable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {app: figcraft, version: '0.21.0', sha: '89efe1ee3cfdd1db99afe319428045041509a1dec1e64addcdd3e06662e567b7'}
+    env:
+      APP: ${{ matrix.app }}
+      VER: ${{ matrix.version }}
+      SHA: ${{ matrix.sha }}
+    steps:
+      - name: Fetch pinned public CLI
+        run: |
+          set -eu
+          name="$APP-$VER-linux-x86_64"
+          curl -fsSL --max-time 120 --retry 2 "https://github.com/storytold/$APP/releases/download/v$VER/$name.tar.gz" -o app.tgz
+          echo "$SHA  app.tgz" | sha256sum -c -
+          tar xOzf app.tgz "$name/bin/$APP-cli" > editor
+          chmod 755 editor
+          sha256sum editor
+          python3 -m pip install --quiet python-pptx==1.0.2 openpyxl==3.1.5
+      - name: Editable export control
+        run: |
+          python3 - <<'PY'
+          import json,os,subprocess,datetime,hashlib
+          from pathlib import Path
+          from xml.etree import ElementTree as E
+          app=os.environ['APP']
+          def run(a,b):
+              args=['--safe-mode'] if app=='vectorcraft' else []
+              subprocess.run(['./editor',*args,'convert',a,b],check=True,timeout=60)
+          labels=['Lime 31','Öl 47','ทดสอบ']
+          result={'app':app}
+          Path('a.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="160"><g data-series="fruit">'+''.join(f'<text x="15" y="{30+i*40}">{t}</text>' for i,t in enumerate(labels))+'</g></svg>')
+          run('a.svg','a.figcraft')
+          for outline in [True,False]:
+              target='case'+str(int(outline))+'.svg'
+              Path('ops.json').write_text(json.dumps([{'command':'file.exportSvg','params':{'path':target,'svgOutlineText':outline}}]))
+              subprocess.run(['./editor','run','--in','a.figcraft','--automation-write-root','.','ops.json'],timeout=60,check=True)
+              t=E.parse(target)
+              values=[''.join(x.itertext()) for x in t.findall('.//{*}text')]
+              group=any(x.get('data-series')=='fruit' for x in t.iter())
+              print('SVG_CONTROL='+json.dumps([outline,values,group]))
+              assert values==([] if outline else labels)
+          PY
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - shell: bash
+        run: |
+          python -m pip install --quiet openpyxl==3.1.5
+          python - <<'PY'
+          import datetime, io, platform, openpyxl, json
+          b=openpyxl.Workbook()
+          items=['Lime 31','Öl 47','ทดสอบ',17,datetime.datetime(2027,5,12),'=D1+3',False]
+          b.active.append(items)
+          for i in range(3):
+              buf=io.BytesIO()
+              b.save(buf)
+              buf.seek(0)
+              b=openpyxl.load_workbook(buf)
+              assert list(next(b.active.values))==items
+          print('PORTABLE_RESULT='+json.dumps([platform.machine(),openpyxl.__version__,3,len(items)]))
+          PY
