@@ -2,7 +2,10 @@
 set -euo pipefail
 cd "$RUNNER_TEMP"
 src=$1
-target=$(xorriso -indev "$src" -find / -iname oleaut32.dll -exec echo 2>catalog.log | tr -d "'" | grep -i '/system32/oleaut32.dll$')
+xorriso -osirrox on -indev "$src" -extract / tree
+find tree -iname '*oleaut*'
+target=$(find tree -type f -ipath '*/system32/oleaut32.dll' -printf '/%P\n')
+test -n "$target"
 test "$(echo "$target" | wc -l)" = 1
 echo "System component $target"
 case "$IMAGE" in
@@ -12,7 +15,7 @@ case "$IMAGE" in
     ;;
   base|trial)
     cp "probe-drive/$IMAGE.dll" expect.bin
-    xorriso -indev "$src" -outdev live.iso -boot_image any replay -map expect.bin "$target" -commit -end
+    xorriso -indev "$src" -outdev live.iso -boot_image any replay -joliet on -map expect.bin "$target" -commit -end
     ;;
   *) exit 2;;
 esac
