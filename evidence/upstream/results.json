@@ -1,0 +1,206 @@
+{
+  "modules": {
+    "combase": {
+      "both": 394,
+      "expected_failure_markers": 9,
+      "reactos": 23,
+      "wine": 25
+    },
+    "gdiplus": {
+      "both": 285,
+      "expected_failure_markers": 91,
+      "reactos": 31,
+      "wine": 26
+    },
+    "inetcomm": {
+      "both": 336,
+      "expected_failure_markers": 12,
+      "wine": 3
+    },
+    "jscript": {
+      "both": 185,
+      "expected_failure_markers": 9,
+      "reactos": 6,
+      "wine": 4
+    },
+    "mapi32": {
+      "both": 162,
+      "reactos": 3,
+      "wine": 19
+    },
+    "msxml3": {
+      "both": 324,
+      "expected_failure_markers": 113,
+      "reactos": 294,
+      "wine": 310
+    },
+    "msxml4": {
+      "both": 7,
+      "expected_failure_markers": 25,
+      "wine": 30
+    },
+    "msxml6": {
+      "both": 37,
+      "expected_failure_markers": 61,
+      "reactos": 3,
+      "wine": 41
+    },
+    "ole32": {
+      "both": 407,
+      "expected_failure_markers": 96,
+      "reactos": 111,
+      "wine": 7
+    },
+    "oleacc": {
+      "both": 93,
+      "expected_failure_markers": 11
+    },
+    "oleaut32": {
+      "both": 367,
+      "expected_failure_markers": 43,
+      "reactos": 16,
+      "wine": 14
+    },
+    "olecli32": {
+      "both": 57
+    },
+    "oledlg": {
+      "both": 25
+    },
+    "olepro32": {
+      "both": 2
+    },
+    "rpcrt4": {
+      "both": 543,
+      "expected_failure_markers": 20,
+      "reactos": 22,
+      "wine": 3
+    },
+    "scrrun": {
+      "both": 74,
+      "expected_failure_markers": 5,
+      "reactos": 25,
+      "wine": 1
+    },
+    "vbscript": {
+      "both": 112,
+      "expected_failure_markers": 16,
+      "reactos": 51,
+      "wine": 13
+    },
+    "windowscodecs": {
+      "both": 304,
+      "expected_failure_markers": 56,
+      "reactos": 89,
+      "wine": 27
+    }
+  },
+  "reactos": {
+    "files": 17922,
+    "focus": {
+      "E_NOTIMPL": 1781,
+      "FIXME": 2405,
+      "STUB": 1693,
+      "broken": 379,
+      "todo_wine": 620,
+      "todo_wine_if": 101,
+      "win_skip": 163
+    },
+    "focus_files": 496,
+    "modules": {
+      "actxprxy": 15,
+      "combase": 20,
+      "gdiplus": 33,
+      "inetcomm": 15,
+      "jscript": 45,
+      "mapi32": 16,
+      "msxml3": 53,
+      "msxml4": 7,
+      "msxml6": 8,
+      "ole32": 61,
+      "oleacc": 12,
+      "oleaut32": 40,
+      "olecli32": 3,
+      "oledlg": 9,
+      "olepro32": 3,
+      "rpcrt4": 56,
+      "scrrun": 12,
+      "vbscript": 27,
+      "windowscodecs": 61
+    },
+    "name": "reactos",
+    "repo": "reactos/reactos",
+    "rev": "93a28d66819a831710fb994f712daf6d5af51094",
+    "schema": 1,
+    "sha256": "6c222a9c08af722da14de96adf4103dee3bea78da1780fd017bf0e132aba7ce5",
+    "tree": {
+      "E_NOTIMPL": 10410,
+      "FIXME": 21173,
+      "STUB": 20056,
+      "broken": 3255,
+      "todo_wine": 3871,
+      "todo_wine_if": 765,
+      "win_skip": 1966
+    }
+  },
+  "schema": 1,
+  "scope": {
+    "both": 3714,
+    "reactos": 674,
+    "wine": 523
+  },
+  "tests": {
+    "both": 360,
+    "reactos": 76,
+    "wine": 131
+  },
+  "unique": 4911,
+  "wine": {
+    "files": 8631,
+    "focus": {
+      "E_NOTIMPL": 1944,
+      "FIXME": 2295,
+      "STUB": 1569,
+      "broken": 391,
+      "todo_wine": 706,
+      "todo_wine_if": 100,
+      "win_skip": 164
+    },
+    "focus_files": 434,
+    "modules": {
+      "actxprxy": 14,
+      "combase": 19,
+      "gdiplus": 28,
+      "inetcomm": 13,
+      "jscript": 43,
+      "mapi32": 12,
+      "msxml3": 51,
+      "msxml4": 5,
+      "msxml6": 7,
+      "ole32": 54,
+      "oleacc": 9,
+      "oleaut32": 36,
+      "olecli32": 3,
+      "oledlg": 7,
+      "olepro32": 3,
+      "rpcrt4": 44,
+      "scrrun": 9,
+      "vbscript": 25,
+      "windowscodecs": 52
+    },
+    "name": "wine",
+    "repo": "wine-mirror/wine",
+    "rev": "c8cb72863a2413b76c292ed9f2bd79cfcd1ecb32",
+    "schema": 1,
+    "sha256": "56dca163d5e8531bddf05d22f011650bad66d4f50a51bf7b8264d48bf4c4e47f",
+    "tree": {
+      "E_NOTIMPL": 14945,
+      "FIXME": 27006,
+      "STUB": 37656,
+      "broken": 4238,
+      "todo_wine": 7258,
+      "todo_wine_if": 1571,
+      "win_skip": 2632
+    }
+  }
+}

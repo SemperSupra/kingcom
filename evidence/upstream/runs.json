@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-21",
+  "baseline": 50715646603,
+  "repeat": 50716001493,
+  "revision": "ff9c4f42657f9db75dff37a869d0a74dc7e1f1a6",
+  "artifacts": [
+    {
+      "name": "reactos",
+      "id": 17402596816,
+      "digest": "sha256:d6165bf7825bba63bcb468e5a2ef167f769f8dd2707aa3ea4d3ac8950d809b56"
+    },
+    {
+      "name": "comparison",
+      "id": 17402348067,
+      "digest": "sha256:79ce68d67bfb08b8dce697cd18edcf47e4e62991bbb0317d2cadbf89127cc6d8"
+    },
+    {
+      "name": "wine",
+      "id": 17401254767,
+      "digest": "sha256:dc55cf3fd5c2a07846ec6f92152c97101fb6875738ace3ca71e651c3ca572430"
+    }
+  ]
+}

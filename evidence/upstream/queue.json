@@ -1,0 +1,51 @@
+[
+  {
+    "id": "storage-overwrite",
+    "status": "storage-case",
+    "key": "856ffb95805aa2a9784b9f70dbc7c5a53e6764be32fb75c7a431c997d297c189",
+    "next": "Check edit, rename, reopen and class ID independently from allocation size.",
+    "query": "STGC_OVERWRITE"
+  },
+  {
+    "id": "type-library-binding",
+    "status": "qualified-fixture",
+    "key": "332352ce38f09840d3f0075bc965f9c66fe9084b43dc980a156197fa4ab60665",
+    "next": "Keep the scoped system-image comparison as the control.",
+    "query": "BindType"
+  },
+  {
+    "id": "embedded-object-transfer",
+    "status": "review",
+    "key": "879c13f3f71aba9922f22d9c28fd8740f222a497214aa43a75425d13b442d1aa",
+    "next": "Reproduce the exact requested clipboard format and compare the HRESULT.",
+    "query": "IDataObject GetData DV_E_CLIPFORMAT"
+  },
+  {
+    "id": "picture-persistence",
+    "status": "review",
+    "key": "caaf208365720a76bb7157e0f48084f97090cdb1a625317e43fbba7107017bde",
+    "next": "Compare saved icon dimensions and decoded pixels before comparing serialized length.",
+    "query": "IPicture SaveAsFile icon"
+  },
+  {
+    "id": "document-properties",
+    "status": "review",
+    "key": "16e1f89ae6befb4ce3afe054b7e1c21336d3b69850de852a25d7fa90e6b9e2f1",
+    "next": "Enumerate a disposable summary-property set across skip, next and reset.",
+    "query": "IEnumSTATPROPSETSTG Skip"
+  },
+  {
+    "id": "array-lifetime",
+    "status": "review",
+    "key": "b9dbce6f465aeaaecad069d669c8c5088a020249d085baeb4bae543d1a0d5385",
+    "next": "Inspect descriptor flags before and after releasing the data.",
+    "query": "SafeArrayDestroyData"
+  },
+  {
+    "id": "mail-parameters",
+    "status": "review",
+    "key": "00255f6499dbecc2a3c4b249cbd993ed070c0ce24bf6f42d24e5d1e1dc629d8f",
+    "next": "Check MIME parameters using synthetic multilingual attachments.",
+    "query": "IMimeBody GetParameters"
+  }
+]
