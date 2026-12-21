@@ -23,6 +23,11 @@ int main(void){
     for(int i=0;i<16384;i++) src[i]=(unsigned char)(i*29+7);
 #ifdef GUEST
     lstrcpyW(dir,L"C:\\");
+    /* Transacted OLE storage creates scratch files via GetTempPath. LiveCD
+       OS directories need not be writable. Scope changes to this process. */
+    if(!SetEnvironmentVariableW(L"TEMP",dir) || !SetEnvironmentVariableW(L"TMP",dir)) return 5;
+    WCHAR check[MAX_PATH], probe[MAX_PATH];
+    if(!GetTempPathW(MAX_PATH,check) || !GetTempFileNameW(check,L"tmp",0,probe) || !DeleteFileW(probe)) return 6;
 #else
     DWORD len=GetTempPathW(MAX_PATH,dir);
     if(!len || len>=MAX_PATH-14) return 2;
