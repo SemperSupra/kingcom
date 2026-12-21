@@ -1,0 +1,20 @@
+name: System Automation reference
+on:
+  push:
+    paths: ['ros-image/system.c', 'ros-image/windows.ps1', '.github/workflows/ros-reference.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: ./ros-image/windows.ps1 -Target ${{ matrix.arch }}
