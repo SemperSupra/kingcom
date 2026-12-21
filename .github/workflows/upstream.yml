@@ -1,0 +1,56 @@
+name: Upstream compatibility inventory
+on:
+  push:
+    paths: ['upstream/**', '.github/workflows/upstream.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: wine
+            repo: wine-mirror/wine
+            rev: c8cb72863a2413b76c292ed9f2bd79cfcd1ecb32
+          - name: reactos
+            repo: reactos/reactos
+            rev: 93a28d66819a831710fb994f712daf6d5af51094
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.rev }}
+          path: source
+          persist-credentials: false
+      - run: python3 -B upstream/census.py ${{ matrix.name }} source ${{ matrix.rev }} out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.name }}
+          path: out/
+          retention-days: 7
+          if-no-files-found: error
+  compare:
+    needs: scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: scans
+      - run: python3 -B upstream/compare.py scans comparison
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: comparison
+          path: comparison/
+          retention-days: 7
+          if-no-files-found: error
