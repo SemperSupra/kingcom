@@ -1,9 +1,10 @@
 name: Synthetic COM registration census
 on:
   push:
-    branches: [main]
+    branches: [main, qa/ros-qualified-1221]
     paths:
       - 'probe.c'
+      - 'reactos-boot/run.py'
       - 'scripts/**'
       - 'tests/**'
       - '.github/workflows/census.yml'
@@ -12,6 +13,7 @@ permissions:
   contents: read
 jobs:
   controls:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
@@ -20,6 +22,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: python3 -B -m unittest discover -s tests -v
   windows:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +41,7 @@ jobs:
       - shell: pwsh
         run: ./scripts/build-windows.ps1 -Target ${{ matrix.target }}
   wine:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -60,30 +64,33 @@ jobs:
           python3 tests/validate.py "$RUNNER_TEMP/result.json"
   reactos:
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Install emulator and compiler
+        with:
+          persist-credentials: false
+      - name: Install tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 dosfstools mtools unzip fdisk tesseract-ocr
-      - name: Fetch and verify ReactOS LiveCD
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip tesseract-ocr fdisk dosfstools mtools
+      - name: Prepare pinned live image
         run: |
           set -eu
-          curl -fL --retry 3 'https://downloads.sourceforge.net/project/reactos/ReactOS/0.4.15/ReactOS-0.4.15-x86-live.zip' -o "$RUNNER_TEMP/reactos.zip"
-          echo "78abf2be49936238814adbbe144598451c89008c5b8e0686f1c2fa84c9ca3cf2  $RUNNER_TEMP/reactos.zip" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/ros"
-          unzip -q "$RUNNER_TEMP/reactos.zip" -d "$RUNNER_TEMP/ros"
-      - name: Run isolated ReactOS guest
-        run: |
-          set -eu
-          work="$RUNNER_TEMP/ros-run"
-          mkdir "$work"
-          i686-w64-mingw32-gcc -O2 -Wall probe.c -o "$work/probe.exe" -ladvapi32
-          truncate -s 64M "$work/disk.img"
-          printf 'label: dos\nstart=2048, type=c, bootable\n' | sfdisk "$work/disk.img" >/dev/null
-          mkfs.vfat -F 32 --offset 2048 "$work/disk.img" >/dev/null
-          mcopy -i "$work/disk.img@@1048576" "$work/probe.exe" ::probe.exe
+          curl -fsSL --retry 3 'https://downloads.sourceforge.net/project/reactos/ReactOS/0.4.16/ReactOS-0.4.16-i386.zip' -o "$RUNNER_TEMP/ros.zip"
+          echo "e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a  $RUNNER_TEMP/ros.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/ros" "$RUNNER_TEMP/boot" "$RUNNER_TEMP/probe-drive"
+          unzip -q "$RUNNER_TEMP/ros.zip" -d "$RUNNER_TEMP/ros"
           iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
           test -n "$iso"
-          python3 scripts/reactos-guest.py "$iso" "$work/disk.img" "$work"
+          i686-w64-mingw32-gcc -O2 -DREACTOS_LIVE_COM2 probe.c -o "$RUNNER_TEMP/probe-drive/probe.exe" -ladvapi32
+          disk="$RUNNER_TEMP/probe.raw"
+          truncate -s 64M "$disk"
+          printf 'label: dos\n, , c\n' | sfdisk "$disk" >/dev/null
+          mkfs.vfat -F 32 --offset=2048 "$disk" >/dev/null
+          mcopy -i "$disk@@1048576" "$RUNNER_TEMP/probe-drive/probe.exe" ::probe.exe
+      - name: Drive live setup and collect validated registrations
+        run: |
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          python3 reactos-boot/run.py "$iso" "$RUNNER_TEMP/boot" --legacy-hardware --drive-live \
+            --probe-disk "$RUNNER_TEMP/probe.raw" --seconds 420
+          python3 tests/validate.py "$RUNNER_TEMP/boot/result.log"

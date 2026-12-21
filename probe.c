@@ -86,7 +86,13 @@ static const char *read_class(const char *name, REGSAM view, char *id, DWORD cap
 }
 int main(int argc, char **argv) {
     SYSTEM_INFO si; char buf[16384], id[128]; size_t pos=0, i; int v, first=1;
+#ifdef REACTOS_LIVE_COM2
+    int serial=1;
+    const char *port="COM2";
+#else
+    const char *port="COM1";
     int serial=(argc==2 && strcmp(argv[1],"--serial")==0);
+#endif
     GetNativeSystemInfo(&si);
     const char *native=actual_native_arch(&si);
     int wide=strcmp(native,"x64")==0 || strcmp(native,"arm64")==0;
@@ -105,7 +111,7 @@ int main(int argc, char **argv) {
     }
     pos+=(size_t)snprintf(buf+pos,sizeof(buf)-pos,"]}\n");
     if (serial) {
-      HANDLE h=CreateFileA("COM1",GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL); DWORD written=0;
+      HANDLE h=CreateFileA(port,GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL); DWORD written=0;
       if (h==INVALID_HANDLE_VALUE) return 3;
       if (!WriteFile(h,buf,(DWORD)pos,&written,NULL) || written!=pos) { CloseHandle(h); return 4; }
       CloseHandle(h);

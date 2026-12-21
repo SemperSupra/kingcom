@@ -76,7 +76,7 @@ def boot_catalog(iso):
     return {"readable": p.returncode == 0, "elTorito": b"El Torito boot img" in report}
 
 
-def main():
+def main(verify=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("iso", type=Path)
     p.add_argument("work", type=Path)
@@ -127,7 +127,11 @@ def main():
             last_action = 0
             boot_keys = [1, 2, 3, 4] if a.probe_disk else []
             while time.monotonic() - start < a.seconds and proc.poll() is None:
-                if result.exists():
+                if result.exists() and verify is not None:
+                    rc = verify(bounded(result, 65536))
+                    if rc is not None:
+                        return rc
+                elif result.exists() and bounded(result, 65536).endswith(b"\n"):
                     for line in bounded(result, 65536).splitlines():
                         if line.startswith(b'{"schema":1,'):
                             import sys
