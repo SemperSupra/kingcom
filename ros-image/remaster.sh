@@ -15,7 +15,7 @@ case "$IMAGE" in
     ;;
   base|trial)
     cp "probe-drive/$IMAGE.dll" expect.bin
-    xorriso -indev "$src" -outdev live.iso -boot_image any replay -joliet on -map expect.bin "$target" -commit -end
+    python3 "$GITHUB_WORKSPACE/ros-image/extent.py" "$src" "tree$target" expect.bin live.iso
     ;;
   *) exit 2;;
 esac
