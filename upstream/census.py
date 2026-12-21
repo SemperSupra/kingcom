@@ -40,7 +40,6 @@ def scope(path):
 def hits(path, data):
     module, role = scope(path)
     lines = data.split(b"\n")
-    seen = set()
     for pos, line in enumerate(lines):
         for marker in sorted({m.lastgroup for m in RX.finditer(line)}):
             tail = [x.strip() for x in lines[pos:pos+4] if x.strip()]
@@ -49,9 +48,6 @@ def hits(path, data):
             key = b"\0".join([module.encode(),role.encode(),Path(path).name.encode(),
                                marker.encode(),normalized])
             fingerprint = hashlib.sha256(key).hexdigest()
-            if (pos,marker) in seen:
-                continue
-            seen.add((pos,marker))
             nearby = b"\n".join(lines[max(0,pos-6):pos+1])
             calls = [x for x in CALL.findall(nearby) if x not in
                      (b"if",b"ok",b"broken",b"todo_wine_if",b"win_skip",b"FIXME",b"return",b"sizeof")]
@@ -93,7 +89,8 @@ def scan(name, root, rev, out):
                 stream.write(json.dumps(row,sort_keys=True)+"\n")
     if files==0 or not modules["oleaut32"] or not focus["todo_wine"]:
         raise ValueError("missing Automation controls")
-    summary = dict(schema=1,name=name,repo=REPOS[name],rev=rev,files=files,
+    digest = hashlib.sha256((out/"rows.jsonl").read_bytes()).hexdigest()
+    summary = dict(sha256=digest,schema=1,name=name,repo=REPOS[name],rev=rev,files=files,
                    focus_files=selected,modules=modules,tree=counts,focus=focus)
     (out/"summary.json").write_text(json.dumps(summary,sort_keys=True)+"\n")
     print("CENSUS="+json.dumps(summary,sort_keys=True))

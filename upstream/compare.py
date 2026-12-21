@@ -1,6 +1,7 @@
 """Join matching marker lines, never infer the number of defects."""
 from collections import Counter, defaultdict
 from pathlib import Path
+import hashlib
 import json
 import sys
 from census import REPOS
@@ -11,9 +12,11 @@ def load(root, name):
     meta = json.loads((d/"summary.json").read_text())
     if meta["repo"] != REPOS[name] or meta["name"]!=name or meta["schema"]!=1:
         raise ValueError("unexpected source")
+    if hashlib.sha256((d/"rows.jsonl").read_bytes()).hexdigest()!=meta["sha256"]:
+        raise ValueError("receipt digest mismatch")
     rows = defaultdict(list)
     totals,focus = Counter(),Counter()
-    for line in (d/"rows.jsonl").open():
+    for line in (d/"rows.jsonl").read_text().splitlines():
         r = json.loads(line)
         totals[r["marker"]] += 1
         if not r["module"]:
@@ -44,9 +47,9 @@ def compare(root, target):
                     wine=[[a["path"],a["line"]] for a in w.get(k,[])],
                     reactos=[[a["path"],a["line"]] for a in r.get(k,[])])
         rows.append(item)
-        if module=="oleaut32" and marker=="todo_wine" and scope=="both":
+        if k=="332352ce38f09840d3f0075bc965f9c66fe9084b43dc980a156197fa4ab60665" and scope=="both":
             for name in ("wine","reactos"):
-                if len({n for p,n in item[name] if p.endswith("/typelib.c") and n in (571,582)})==2:
+                if len({n for p,n in item[name] if p.endswith("/typelib.c")})==2:
                     controls.append(name)
     if set(controls)!={"wine","reactos"}:
         raise ValueError("pinned BindType controls changed, review before updating")
@@ -57,6 +60,19 @@ def compare(root, target):
                tests=Counter(a["scope"] for a in rows if a["role"]=="test" and a["marker"].startswith("todo_wine")))
     (target/"results.json").write_text(json.dumps(out,sort_keys=True,indent=2)+"\n")
     print("RESULT="+json.dumps(out,sort_keys=True))
+    index = []
+    for row in rows:
+        if row["role"]!="test" or not row["marker"].startswith("todo_wine"):
+            continue
+        def places(name):
+            paths = defaultdict(list)
+            for path,line in row[name]:
+                paths[path].append(str(line))
+            return ";".join(p+":"+ ",".join(ns) for p,ns in paths.items()) or "-"
+        record = [row[k] for k in ("key","module","marker","hint")]+[places("wine"),places("reactos")]
+        index.append("\t".join(record))
+        print("INDEX="+json.dumps(record,separators=(",",":")))
+    (target/"tests.tsv").write_text("\n".join(index)+"\n")
     for module in ("oleaut32","ole32","combase","scrrun","msxml3","mapi32"):
         choices = [x for x in rows if x["module"]==module and x["scope"]=="both" and x["role"]=="test"
                    and x["marker"].startswith("todo_wine")]
