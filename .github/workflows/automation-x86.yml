@@ -16,6 +16,8 @@ jobs:
         run: |
           (Get-Content dictionary-smoke/build.ps1 -Raw).Replace("'x64','arm64'","'x86','arm64'") | Set-Content build32.ps1
           ./build32.ps1 -Target x86
+          (Get-Content typelib-kinds/build.ps1 -Raw).Replace("'x64','arm64'","'x86','arm64'") | Set-Content kinds32.ps1
+          ./kinds32.ps1 -Target x86
   guest:
     runs-on: ubuntu-24.04
     timeout-minutes: 18

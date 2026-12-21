@@ -20,12 +20,18 @@ static int append(const char *fmt, ...) {
 #define main negative_main
 #include "../dictionary-smoke/negative.c"
 #undef main
+#undef first
+#define main kinds_main
+#include "../typelib-kinds/kinds.c"
+#undef main
 int main(void) {
     HANDLE port=CreateFileA("COM2",GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
     DWORD written=0;
     if(port==INVALID_HANDLE_VALUE) return 2;
     smoke_main();
     negative_main();
+    int rc=kinds_main();
+    append("{\"schema\":1,\"scenario\":\"done\",\"exit\":%d}\n",rc);
     int ok=WriteFile(port,output,(DWORD)used,&written,NULL) && written==used;
     CloseHandle(port);
     return ok ? 0 : 3;
