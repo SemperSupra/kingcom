@@ -1,0 +1,48 @@
+name: ReactOS BindType differential
+on:
+  push:
+    paths: ['ros-diff/**', '.github/workflows/ros-diff.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: reactos/reactos
+          ref: 822e8647792a2c43f033e3e00ed273d59f163c7b
+          path: upstream
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip tesseract-ocr fdisk dosfstools mtools ninja-build bison flex gcc-multilib g++-mingw-w64-i686
+      - name: Build baseline and candidate
+        run: bash ros-diff/build.sh
+      - name: Prepare pinned live image
+        run: |
+          set -eu
+          curl -fsSL --retry 3 'https://downloads.sourceforge.net/project/reactos/ReactOS/0.4.16/ReactOS-0.4.16-i386.zip' -o "$RUNNER_TEMP/ros.zip"
+          echo "e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a  $RUNNER_TEMP/ros.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ros" "$RUNNER_TEMP/boot" "$RUNNER_TEMP/probe-drive"
+          unzip -q "$RUNNER_TEMP/ros.zip" -d "$RUNNER_TEMP/ros"
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          test -n "$iso"
+          i686-w64-mingw32-gcc -O2 ros-diff/test.c -o "$RUNNER_TEMP/probe-drive/probe.exe" -loleaut32 -lole32 -luuid
+          python3 ros-diff/prepare.py
+          disk="$RUNNER_TEMP/probe.raw"
+          truncate -s 64M "$disk"
+          printf 'label: dos\n, , c\n' | sfdisk "$disk" >/dev/null
+          mkfs.vfat -F 32 --offset=2048 "$disk" >/dev/null
+          mcopy -i "$disk@@1048576" "$RUNNER_TEMP/probe-drive/probe.exe" ::probe.exe
+          mcopy -i "$disk@@1048576" "$RUNNER_TEMP/probe-drive/"*.dll ::
+      - name: Drive live setup and collect differential results
+        run: |
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          python3 ros-diff/guest.py "$iso" "$RUNNER_TEMP/boot" --legacy-hardware --drive-live \
+            --probe-disk "$RUNNER_TEMP/probe.raw" --seconds 420
