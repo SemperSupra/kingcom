@@ -57,5 +57,27 @@ class GuestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.grade(self.rows[1:])
 
+    def test_strict_receipt_types(self):
+        for path, value in [((0, "verified"), True), ((1, "exists"), 1),
+                            ((2, "events", 4, "wcode"), False),
+                            ((3, "kind"), 1.0), ((10, "rc"), False)]:
+            changed = copy.deepcopy(self.rows)
+            node = changed
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = value
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.grade(changed)
+
+    def test_duplicate_keys(self):
+        data = b"".join(json.dumps(row).encode()+b"\n" for row in self.rows)
+        for old, new in [(b'"schema": 1', b'"schema": 999, "schema": 1'),
+                         (b'"wcode": 0', b'"wcode": 1, "wcode": 0')]:
+            changed = data.replace(old, new, 1)
+            self.assertNotEqual(data, changed)
+            with patch.dict(os.environ, IMAGE="trial"), contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(ValueError):
+                    check.verify(changed)
+
 if __name__=="__main__":
     unittest.main()
