@@ -1,0 +1,69 @@
+name: WineBot base workbook check
+on:
+  push:
+    paths:
+      - '.github/workflows/wine-editor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  winebot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SemperSupra/WineBot
+          ref: f5ba0256f330958dcf35710a822508cdb31fc40b
+          path: winebot-source
+          persist-credentials: false
+      - name: Prepare synthetic workbook
+        run: |
+          python3 -m pip install --quiet openpyxl==3.1.5
+          curl -fsSL --retry 2 --max-time 120 https://github.com/storytold/gridcraft/releases/download/v0.20.0/gridcraft-0.20.0-windows-x64-portable.zip -o grid.zip
+          echo '947fc02b71b3b9a7ee69fa4e3f3c769427349f2e2da588a2c06bf471021563ca  grid.zip' | sha256sum -c -
+          mkdir sample
+          unzip -q grid.zip -d sample
+          python3 - <<'PY'
+          import datetime,openpyxl
+          w=openpyxl.Workbook()
+          w.active.append(['Lime 31','Öl 47','ทดสอบ',17,datetime.datetime(2027,5,12),'=D1+3',False])
+          w.save('sample/a.xlsx')
+          PY
+      - name: Build pinned WineBot source with Wine 11
+        run: |
+          set -eu
+          git -C winebot-source rev-parse HEAD
+          docker build --target final -f winebot-source/docker/base.Dockerfile -t kingcom-winebot-base:stock winebot-source
+          docker build --build-arg WINEBOT_BASE=kingcom-winebot-base:stock -t kingcom-winebot-base:11 winebot-11
+      - name: Run pinned Windows CLI in offline WineBot base
+        run: |
+          set -eu
+          chmod -R a+rX sample
+          docker create --name book --network none --user winebot --entrypoint /bin/bash kingcom-winebot-base:11 -ec '
+            wine --version | grep "^wine-11[.]0"
+            export WINEPREFIX=/tmp/profile WINEDEBUG=-all DISPLAY=:94 WINEDLLOVERRIDES="mscoree,mshtml="
+            Xvfb :94 -screen 0 1280x720x24 >/tmp/display.log 2>&1 &
+            cp -r /opt/winebot/prefix-template /tmp/profile
+            cd /tmp
+            exe=$(find sample -iname gridcraft-cli.exe -print -quit)
+            test -n "$exe"
+            timeout 90 wine "$exe" convert sample/a.xlsx b.xlsx
+            test -s b.xlsx'
+          trap 'docker rm -f book >/dev/null' EXIT
+          docker cp sample book:/tmp/sample
+          timeout 160 docker start -a book
+          docker cp book:/tmp/b.xlsx b.xlsx
+          python3 - <<'PY'
+          import openpyxl,json
+          def cells(f): return [(c.data_type,str(c.value)) for c in openpyxl.load_workbook(f).active[1]]
+          print('WINE_RESULT='+json.dumps(cells('b.xlsx')))
+          assert cells('sample/a.xlsx')==cells('b.xlsx')
+          PY
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl -fsSL https://api.github.com/repos/storytold/gridcraft/releases/tags/v0.20.0 | jq -ce '[.assets[] | select(.name | contains("windows")) | {name,digest}]'
