@@ -1,0 +1,193 @@
+[
+  {
+    "case": "system",
+    "verified": 1
+  },
+  {
+    "schema": 1,
+    "scenario": "dictionary-smoke",
+    "events": [
+      {
+        "op": "CoInitializeEx",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "CoCreateInstance",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "GetIDsOfNames",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "Invoke",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "GetIDsOfNames",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "Invoke",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "GetIDsOfNames",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "Invoke",
+        "hr": "0x00000000"
+      },
+      {
+        "op": "Release",
+        "hr": "0x00000000"
+      }
+    ],
+    "status": "passed",
+    "exists": true,
+    "count": 1
+  },
+  {
+    "schema": 1,
+    "scenario": "dictionary-negative",
+    "events": [
+      {
+        "op": "initialize",
+        "hr": "0x00000000",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": -1
+      },
+      {
+        "op": "activate",
+        "hr": "0x00000000",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": -1
+      },
+      {
+        "op": "resolve-add",
+        "hr": "0x00000000",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": 1
+      },
+      {
+        "op": "add",
+        "hr": "0x00000000",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": -1
+      },
+      {
+        "op": "duplicate-add",
+        "hr": "0x80020009",
+        "scode": "0x800A01C9",
+        "wcode": 0,
+        "id": -1
+      },
+      {
+        "op": "resolve-missing",
+        "hr": "0x80020006",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": -1
+      },
+      {
+        "op": "resolve-count",
+        "hr": "0x00000000",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": 2
+      },
+      {
+        "op": "count",
+        "hr": "0x00000000",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": -1
+      },
+      {
+        "op": "release",
+        "hr": "0x00000000",
+        "scode": "0x00000000",
+        "wcode": 0,
+        "id": -1
+      }
+    ],
+    "status": "observed",
+    "count": 1
+  },
+  {
+    "schema": 1,
+    "scenario": "stdole2-kinds",
+    "name": "GUID",
+    "bind": "0x00000000",
+    "describe": "0x00000000",
+    "typeInfoPresent": true,
+    "typeCompPresent": false,
+    "kind": 1
+  },
+  {
+    "schema": 1,
+    "scenario": "stdole2-kinds",
+    "name": "OLE_TRISTATE",
+    "bind": "0x00000000",
+    "describe": "0x00000000",
+    "typeInfoPresent": true,
+    "typeCompPresent": false,
+    "kind": 0
+  },
+  {
+    "schema": 1,
+    "scenario": "stdole2-kinds",
+    "name": "IDispatch",
+    "bind": "0x00000000",
+    "describe": "0x00000000",
+    "typeInfoPresent": true,
+    "typeCompPresent": false,
+    "kind": 3
+  },
+  {
+    "schema": 1,
+    "scenario": "stdole2-kinds",
+    "name": "OLE_COLOR",
+    "bind": "0x00000000",
+    "describe": "0x00000000",
+    "typeInfoPresent": true,
+    "typeCompPresent": false,
+    "kind": 6
+  },
+  {
+    "schema": 1,
+    "scenario": "stdole2-kinds",
+    "name": "NoSuchKingComType",
+    "bind": "0x00000000",
+    "describe": "0x80004005",
+    "typeInfoPresent": false,
+    "typeCompPresent": false,
+    "kind": -1
+  },
+  {
+    "case": "automation",
+    "unicode": 1,
+    "copy": 1,
+    "bounds": 1,
+    "element": 1,
+    "outside": 1,
+    "leap": 1
+  },
+  {
+    "case": "nested",
+    "lower": "00000000",
+    "extra": 0,
+    "explicit": "00000000",
+    "missing": "00000000",
+    "outputs": 0
+  },
+  {
+    "case": "done",
+    "rc": 0
+  }
+]

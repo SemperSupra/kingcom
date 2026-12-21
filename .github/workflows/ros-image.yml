@@ -1,0 +1,50 @@
+name: ReactOS system Automation
+on:
+  push:
+    paths: ['ros-image/**', '.github/workflows/ros-image.yml', 'ros-diff/build.sh']
+permissions:
+  contents: read
+jobs:
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [stock, base, trial]
+    env:
+      IMAGE: ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: reactos/reactos
+          ref: 822e8647792a2c43f033e3e00ed273d59f163c7b
+          path: upstream
+          persist-credentials: false
+      - run: python3 -B ros-diff/test_verify.py
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-i686 xorriso unzip tesseract-ocr fdisk dosfstools mtools ninja-build bison flex gcc-multilib g++-mingw-w64-i686
+      - name: Build baseline and candidate
+        if: matrix.image != 'stock'
+        run: bash ros-diff/build.sh
+      - name: Prepare pinned live image
+        run: |
+          set -eu
+          curl -fsSL --retry 3 'https://downloads.sourceforge.net/project/reactos/ReactOS/0.4.16/ReactOS-0.4.16-i386.zip' -o "$RUNNER_TEMP/ros.zip"
+          echo "e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a  $RUNNER_TEMP/ros.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ros" "$RUNNER_TEMP/boot" "$RUNNER_TEMP/probe-drive"
+          unzip -q "$RUNNER_TEMP/ros.zip" -d "$RUNNER_TEMP/ros"
+          iso=$(find "$RUNNER_TEMP/ros" -iname '*.iso' -print -quit)
+          test -n "$iso"
+          i686-w64-mingw32-gcc -DGUEST -O2 ros-image/system.c -o "$RUNNER_TEMP/probe-drive/probe.exe" -loleaut32 -lole32 -luuid
+          bash ros-image/remaster.sh "$iso"
+      - name: Boot and exercise system Automation
+        run: |
+          PYTHONPATH=reactos-boot:ros-image python3 -c 'import run, check; raise SystemExit(run.main(check.verify))' \
+            "$RUNNER_TEMP/live.iso" "$RUNNER_TEMP/boot" --legacy-hardware --drive-live \
+            --probe-disk "$RUNNER_TEMP/probe.raw" --seconds 420
