@@ -27,7 +27,9 @@ def entry(data, root, name, encoding):
             raise ValueError("directory record")
         length = data[pos+32]
         raw = bytes(data[pos+33:pos+33+length])
-        if raw not in (b"\x00",b"\x01") and raw.decode(encoding).split(";")[0].rstrip(".").lower()==name:
+        # Type 2 includes both ISO 9660 enhanced and Joliet views.
+        if raw.lower() in {token.encode(codec) for token in (name,name+";1",name+".;1")
+                          for codec in ("ascii","utf-16-be")}:
             found.append(pos)
         pos += size
     if len(found)!=1:
@@ -52,7 +54,7 @@ def make(src, original, new, dest):
             break
         if kind not in (1,2):
             continue
-        enc="ascii" if kind==1 else "utf-16-be"
+        enc="primary" if kind==1 else "supplementary"
         root=p+156
         for part in ["reactos","system32","oleaut32.dll"]:
             root=entry(data,root,part,enc)
