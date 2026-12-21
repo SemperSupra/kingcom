@@ -1,0 +1,80 @@
+name: Synthetic editor round trips
+on:
+  push:
+    paths: ['.github/workflows/editor-interchange.yml']
+permissions: {}
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {app: deckcraft, version: '0.20.0', sha: '3ba276cb994b598aa20dfc3d32aaa39a025deeac59aeaba2c55c120b07d920c8'}
+          - {app: gridcraft, version: '0.20.0', sha: 'c990bb81168d50382ac5194b09cb93db4cd37a21ccd517c190f5557f57233165'}
+          - {app: figcraft, version: '0.21.0', sha: '89efe1ee3cfdd1db99afe319428045041509a1dec1e64addcdd3e06662e567b7'}
+          - {app: vectorcraft, version: '0.26.0', sha: '46af105429dbf799e1150123ed19e40c546ecfe2a77a9b790a29b7438ce48691'}
+    env:
+      APP: ${{ matrix.app }}
+      VER: ${{ matrix.version }}
+      SHA: ${{ matrix.sha }}
+    steps:
+      - name: Fetch pinned public CLI
+        run: |
+          set -eu
+          name="$APP-$VER-linux-x86_64"
+          curl -fsSL --max-time 120 --retry 2 "https://github.com/storytold/$APP/releases/download/v$VER/$name.tar.gz" -o app.tgz
+          echo "$SHA  app.tgz" | sha256sum -c -
+          tar xOzf app.tgz "$name/bin/$APP-cli" > editor
+          chmod 755 editor
+          sha256sum editor
+          python3 -m pip install --quiet python-pptx==1.0.2 openpyxl==3.1.5
+      - name: Synthetic editability checks
+        run: |
+          python3 - <<'PY'
+          import json,os,subprocess,datetime,hashlib
+          from pathlib import Path
+          from xml.etree import ElementTree as E
+          app=os.environ['APP']
+          def run(a,b):
+              args=['--safe-mode'] if app=='vectorcraft' else []
+              subprocess.run(['./editor',*args,'convert',a,b],check=True,timeout=60)
+          labels=['Lime 31','Öl 47','ทดสอบ']
+          result={'app':app}
+          if app=='deckcraft':
+              from pptx import Presentation
+              from pptx.util import Inches
+              p=Presentation()
+              s=p.slides.add_slide(p.slide_layouts[6])
+              for i,label in enumerate(labels):
+                  s.shapes.add_textbox(Inches(1),Inches(i+1),Inches(4),Inches(1)).text=label
+              p.save('a.pptx')
+              run('a.pptx','temp.deckcraft')
+              run('temp.deckcraft','b.pptx')
+              out='b.pptx'
+              q=Presentation(out)
+              result.update(slides=len(q.slides),texts=[s.text for s in q.slides[0].shapes if s.has_text_frame])
+              same=result['slides']==1 and result['texts']==labels
+          elif app=='gridcraft':
+              import openpyxl as x
+              w=x.Workbook()
+              w.active.append([*labels,17,datetime.datetime(2027,5,12),'=D1+3',False])
+              w.save('a.xlsx')
+              out='b.xlsx'
+              run('a.xlsx',out)
+              def cells(f):
+                  return [(c.data_type,str(c.value)) for c in x.load_workbook(f).active[1]]
+              result.update(before=cells('a.xlsx'),after=cells(out))
+              same=result['before']==result['after']
+          else:
+              Path('a.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="160"><g data-series="fruit">'+''.join(f'<text x="15" y="{30+i*40}">{t}</text>' for i,t in enumerate(labels))+'</g></svg>')
+              run('a.svg','temp.'+app)
+              out='b.svg'
+              run('temp.'+app,out)
+              tree=E.parse(out)
+              result.update(texts=[''.join(t.itertext()) for t in tree.findall('.//{*}text')],group=any(t.get('data-series')=='fruit' for t in tree.iter()))
+              same=result['texts']==labels and result['group']
+          result.update(grade='MATCH' if same else 'REVIEW',sha256=hashlib.sha256(Path(out).read_bytes()).hexdigest())
+          print('EDITOR_RESULT='+json.dumps(result,sort_keys=True))
+          PY
