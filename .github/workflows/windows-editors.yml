@@ -1,0 +1,55 @@
+name: Windows portable editor checks
+on:
+  push:
+    paths: ['.github/workflows/windows-editors.yml']
+permissions: {}
+jobs:
+  workbook:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, arch: x64}
+          - {os: windows-2025, arch: x86}
+          - {os: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 9
+    env:
+      PLATFORM: ${{ matrix.arch }}
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $release=Invoke-RestMethod 'https://api.github.com/repos/storytold/gridcraft/releases/tags/v0.20.0'
+          $name="gridcraft-0.20.0-windows-$env:PLATFORM-portable.zip"
+          $asset=@($release.assets | Where-Object name -eq $name)
+          if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[a-f0-9]{64}$') {throw 'No unique published digest'}
+          $url="https://github.com/storytold/gridcraft/releases/download/v0.20.0/$name"
+          if($url -cne $asset[0].browser_download_url){throw 'Asset URL mismatch'}
+          Invoke-WebRequest $url -OutFile app.zip
+          $digest='sha256:'+(Get-FileHash app.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if($digest -cne $asset[0].digest){throw 'Digest mismatch'}
+          Write-Host "ARCHIVE=$digest"
+          Expand-Archive app.zip -DestinationPath unpack
+          $cli=@(Get-ChildItem unpack -Recurse -Filter gridcraft-cli.exe)
+          if ($cli.Count -ne 1){throw 'CLI absent'}
+          $env:CLI=$cli[0].FullName
+          python -m pip install --quiet openpyxl==3.1.5
+          @'
+          import openpyxl, os, datetime, subprocess, json, struct
+          app=os.environ['CLI']
+          with open(app,'rb') as f:
+              f.seek(60)
+              f.seek(struct.unpack('<I',f.read(4))[0]+4)
+              machine=struct.unpack('<H',f.read(2))[0]
+          assert machine=={'x64':34404,'x86':332,'arm64':43620}[os.environ['PLATFORM']]
+          w=openpyxl.Workbook()
+          w.active.append(['Lime 31','Öl 47','ทดสอบ',17,datetime.datetime(2027,5,12),'=D1+3',False])
+          w.save('a.xlsx')
+          subprocess.run([app,'convert','a.xlsx','b.xlsx'],check=True,timeout=60)
+          def cells(f):
+              return [(c.data_type,str(c.value)) for c in openpyxl.load_workbook(f).active[1]]
+          print('WIN_RESULT='+json.dumps([machine,cells('b.xlsx')]))
+          assert cells('a.xlsx')==cells('b.xlsx')
+          '@ | python -
+          if($LASTEXITCODE -ne 0){throw 'Workbook check failed'}
